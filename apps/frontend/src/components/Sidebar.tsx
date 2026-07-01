@@ -22,8 +22,9 @@ import {
   MapPin,
 } from "lucide-react";
 import { useState, useEffect } from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { FaLinkedinIn, FaXTwitter, FaEnvelope, FaPencil } from "react-icons/fa6";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
+import { FaLinkedinIn, FaXTwitter, FaEnvelope } from "react-icons/fa6";
+import { FiEdit3 } from "react-icons/fi";
 
 const navSections = [
   {
@@ -56,7 +57,7 @@ interface SidebarProps {
 
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { user } = useAuth();
+  // const { user } = useAuth(); // TODO: use later when login is ready
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -152,15 +153,18 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             <div className="px-4 py-3 border-t border-white/5">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold shadow-glow-sm">
-                  {user?.name?.charAt(0)?.toUpperCase() || "U"}
+                  U
+                  {/* {user?.name?.charAt(0)?.toUpperCase() || "U"} */}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-white truncate">
-                    {user?.name || "User"}
+                    User
+                    {/* {user?.name || "User"} */}
                   </div>
                   <div className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
-                    <i className="bi bi-pencil-square text-[10px]"></i>
-                    {user?.email || "user@geowatch.ai"}
+                    <FiEdit3 className="text-[10px]" />
+                    user@geowatch.ai
+                    {/* {user?.email || "user@geowatch.ai"} */}
                   </div>
                 </div>
               </div>
@@ -170,21 +174,21 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                   className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-muted-foreground hover:text-[#0A66C2] hover:border-[#0A66C2]/40 hover:bg-[#0A66C2]/10 transition-all"
                   title="LinkedIn"
                 >
-                  <i className="bi bi-linkedin text-lg"></i>
+                  <FaLinkedinIn className="text-lg" />
                 </a>
                 <a
                   href="#"
                   className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-muted-foreground hover:text-[#1DA1F2] hover:border-[#1DA1F2]/40 hover:bg-[#1DA1F2]/10 transition-all"
                   title="Twitter"
                 >
-                  <i className="bi bi-twitter-x text-lg"></i>
+                  <FaXTwitter className="text-lg" />
                 </a>
                 <a
                   href="#"
                   className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center justify-center text-muted-foreground hover:text-[#EA4335] hover:border-[#EA4335]/40 hover:bg-[#EA4335]/10 transition-all"
                   title="Email"
                 >
-                  <i className="bi bi-envelope-fill text-lg"></i>
+                  <FaEnvelope className="text-lg" />
                 </a>
               </div>
             </div>

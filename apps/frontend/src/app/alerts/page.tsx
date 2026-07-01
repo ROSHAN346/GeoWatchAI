@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { AlertCard } from "@/components/AlertCard";
 import { useToast } from "@/components/Toast";
@@ -12,26 +12,27 @@ import { cn } from "@/lib/utils";
 import { CheckCheck, Filter, Trash2, Bell, AlertTriangle } from "lucide-react";
 
 export default function AlertsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
+  // const router = useRouter(); // TODO: use later when login is ready
   const { toast } = useToast();
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push("/login");
-  }, [user, authLoading, router]);
+  // TODO: use later when login is ready
+  // useEffect(() => {
+  //   if (!authLoading && !user) router.push("/login");
+  // }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
+    // if (user) { // TODO: use later when login is ready
       api.alerts
         .list()
         .then((data) => setAlerts(data))
         .catch(() => {})
         .finally(() => setLoading(false));
-    }
-  }, [user]);
+    // } // TODO: use later when login is ready
+  }, []);
 
   const filteredAlerts = alerts.filter(
     (a) => activeFilter === "all" || a.severity?.toLowerCase() === activeFilter
@@ -77,18 +78,19 @@ export default function AlertsPage() {
     { id: "low", label: "Low", count: alerts.filter((a) => a.severity === "LOW").length, color: "text-emerald-400" },
   ];
 
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-[#030712]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-            <AlertTriangle className="w-6 h-6 text-white" />
-          </div>
-          <div className="text-sm text-muted-foreground">Loading alerts...</div>
-        </div>
-      </div>
-    );
-  }
+  // TODO: use later when login is ready
+  // if (authLoading || !user) {
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen bg-[#030712]">
+  //       <div className="flex flex-col items-center gap-4">
+  //         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
+  //           <AlertTriangle className="w-6 h-6 text-white" />
+  //         </div>
+  //         <div className="text-sm text-muted-foreground">Loading alerts...</div>
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   return (
     <DashboardLayout title="Alerts">

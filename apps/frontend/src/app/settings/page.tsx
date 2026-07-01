@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
 import { api } from "@/lib/api";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { useToast } from "@/components/Toast";
 import { cn } from "@/lib/utils";
@@ -17,29 +17,30 @@ const sections = [
 ];
 
 export default function SettingsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
+  // const router = useRouter(); // TODO: use later when login is ready
   const { toast } = useToast();
   const [activeSection, setActiveSection] = useState("profile");
   const [saved, setSaved] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState("User");
+  const [email, setEmail] = useState("user@geowatch.ai");
   const [regions, setRegions] = useState<any[]>([]);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [passwordMsg, setPasswordMsg] = useState("");
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push("/login");
-  }, [user, authLoading, router]);
+  // TODO: use later when login is ready
+  // useEffect(() => {
+  //   if (!authLoading && !user) router.push("/login");
+  // }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
-      setName(user.name || "");
-      setEmail(user.email || "");
+    // if (user) { // TODO: use later when login is ready
+      // setName(user.name || ""); // TODO: use later when login is ready
+      // setEmail(user.email || ""); // TODO: use later when login is ready
       api.regions.list().then(setRegions).catch(() => {});
-    }
-  }, [user]);
+    // } // TODO: use later when login is ready
+  }, []);
 
   const handleSaveProfile = async () => {
     try {
@@ -66,13 +67,14 @@ export default function SettingsPage() {
     }
   };
 
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
+  // TODO: use later when login is ready
+  // if (authLoading || !user) {
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen bg-background">
+  //       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+  //     </div>
+  //   );
+  // }
 
   return (
     <DashboardLayout title="Settings">

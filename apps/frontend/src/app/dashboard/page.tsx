@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
 import { useRegion } from "@/contexts/RegionContext";
 import { api } from "@/lib/api";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { FloatingWidget } from "@/components/FloatingWidget";
 import { WorldClockWidget } from "@/components/WorldClockWidget";
@@ -19,23 +19,24 @@ const DynamicMapView = dynamic(
 );
 
 export default function DashboardPage() {
-  const { user, loading: authLoading } = useAuth();
+  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
   const { regions } = useRegion();
-  const router = useRouter();
+  // const router = useRouter(); // TODO: use later when login is ready
   const [stats, setStats] = useState<any>(null);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [indices, setIndices] = useState<any[]>([]);
   const [recentChanges, setRecentChanges] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/login");
-    }
-  }, [user, authLoading, router]);
+  // TODO: use later when login is ready
+  // useEffect(() => {
+  //   if (!authLoading && !user) {
+  //     router.push("/login");
+  //   }
+  // }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
+    // if (user) { // TODO: use later when login is ready
       const regionId = regions?.[0]?.id ? String(regions[0].id) : null;
       Promise.all([
         api.stats.get().catch(() => null),
@@ -47,21 +48,22 @@ export default function DashboardPage() {
         setRecentChanges(changesData.changes?.slice(0, 5) || []);
         setLoading(false);
       });
-    }
-  }, [user, regions]);
+    // } // TODO: use later when login is ready
+  }, [regions]);
 
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-[#030712]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-            <Globe className="w-6 h-6 text-white" />
-          </div>
-          <div className="text-sm text-muted-foreground">Loading GeoWatch...</div>
-        </div>
-      </div>
-    );
-  }
+  // TODO: use later when login is ready
+  // if (authLoading || !user) {
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen bg-[#030712]">
+  //       <div className="flex flex-col items-center gap-4">
+  //         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
+  //           <Globe className="w-6 h-6 text-white" />
+  //         </div>
+  //         <div className="text-sm text-muted-foreground">Loading GeoWatch...</div>
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   return (
     <DashboardLayout>

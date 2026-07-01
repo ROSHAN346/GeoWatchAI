@@ -1,36 +1,37 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { ReportCard } from "@/components/ReportCard";
 import { cn } from "@/lib/utils";
 import { Search, Filter, FileText, BarChart3 } from "lucide-react";
 
 export default function ReportsPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
+  // const router = useRouter(); // TODO: use later when login is ready
   const [reports, setReports] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push("/login");
-  }, [user, authLoading, router]);
+  // TODO: use later when login is ready
+  // useEffect(() => {
+  //   if (!authLoading && !user) router.push("/login");
+  // }, [user, authLoading, router]);
 
   useEffect(() => {
-    if (user) {
+    // if (user) { // TODO: use later when login is ready
       api.reports
         .list()
         .then((data) => setReports(data))
         .catch(() => {})
         .finally(() => setLoading(false));
-    }
-  }, [user]);
+    // } // TODO: use later when login is ready
+  }, []);
 
   const filteredReports = reports.filter((r) => {
     const matchesSearch =
@@ -41,18 +42,19 @@ export default function ReportsPage() {
     return matchesSearch && matchesFilter;
   });
 
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-[#030712]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-            <BarChart3 className="w-6 h-6 text-white" />
-          </div>
-          <div className="text-sm text-muted-foreground">Loading reports...</div>
-        </div>
-      </div>
-    );
-  }
+  // TODO: use later when login is ready
+  // if (authLoading || !user) {
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen bg-[#030712]">
+  //       <div className="flex flex-col items-center gap-4">
+  //         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
+  //           <BarChart3 className="w-6 h-6 text-white" />
+  //         </div>
+  //         <div className="text-sm text-muted-foreground">Loading reports...</div>
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   return (
     <DashboardLayout title="Reports">

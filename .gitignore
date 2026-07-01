@@ -2,30 +2,77 @@
 .env
 .env.local
 .env.production
+.env.*.local
 
 # Dependencies
 node_modules/
 __pycache__/
 *.pyc
-
-# Build outputs
-.next/
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+*.egg
 dist/
 build/
+.eggs/
 
-# Storage
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Python
+*.so
+*.pyd
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Next.js
+.next/
+out/
+
+# Docker
+docker-compose.override.yml
+
+# Storage (large files)
 storage/uploads/
 storage/downloads/
 storage/tiles/
+**/storage/uploads/**/*.zip
+**/storage/uploads/**/*.tif
+**/storage/uploads/**/*.tiff
 
-# Credentials (actual secrets)
-services/satellite-service/credentials/google_token.json
-services/processing-service/credentials/google_token.json
+# Credentials (secrets)
+**/credentials/google_token.json
+**/credentials/*.json
+!**/credentials/.gitkeep
 
 # OS files
 .DS_Store
 Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
 
 # IDE
 .vscode/
 .idea/
+*.sublime-project
+*.sublime-workspace
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Testing
+coverage/
+.nyc_output/
+
+# Misc
+*.tgz
+.cache/

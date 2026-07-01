@@ -2,9 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/contexts/AuthContext";
+// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
 import { api } from "@/lib/api";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { TimelineSlider } from "@/components/TimelineSlider";
 import { useToast } from "@/components/Toast";
@@ -42,8 +42,8 @@ const isDownloaded = (img: any) => {
 };
 
 export default function MapPage() {
-  const { user, loading: authLoading } = useAuth();
-  const router = useRouter();
+  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
+  // const router = useRouter(); // TODO: use later when login is ready
   const { toast } = useToast();
   const [regions, setRegions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +85,7 @@ export default function MapPage() {
   const [detectResult, setDetectResult] = useState<any>(null);
 
   const loadRegions = () => {
-    if (user) {
+    // if (user) { // TODO: use later when login is ready
       api.regions
         .list()
         .then((data) => {
@@ -102,16 +102,17 @@ export default function MapPage() {
         })
         .catch(() => {})
         .finally(() => setLoading(false));
-    }
+    // } // TODO: use later when login is ready
   };
 
-  useEffect(() => {
-    if (!authLoading && !user) router.push("/login");
-  }, [user, authLoading, router]);
+  // TODO: use later when login is ready
+  // useEffect(() => {
+  //   if (!authLoading && !user) router.push("/login");
+  // }, [user, authLoading, router]);
 
   useEffect(() => {
     loadRegions();
-  }, [user]);
+  }, []);
 
   const handleDeleteRegion = async (id: number, name: string) => {
     if (!confirm(`Delete region "${name}"?`)) return;
@@ -250,18 +251,19 @@ export default function MapPage() {
     }
   };
 
-  if (authLoading || !user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-            <MapPin className="w-6 h-6 text-white" />
-          </div>
-          <div className="text-sm text-muted-foreground">Loading map...</div>
-        </div>
-      </div>
-    );
-  }
+  // TODO: use later when login is ready
+  // if (authLoading || !user) {
+  //   return (
+  //     <div className="flex items-center justify-center min-h-screen bg-background">
+  //       <div className="flex flex-col items-center gap-4">
+  //         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
+  //           <MapPin className="w-6 h-6 text-white" />
+  //         </div>
+  //         <div className="text-sm text-muted-foreground">Loading map...</div>
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   const activeIndex = layers.find((l) => l.active);
   let mapOverlay: any = null;
