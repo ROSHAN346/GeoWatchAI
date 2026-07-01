@@ -208,7 +208,7 @@ export default function DashboardPage() {
         <FloatingWidget
           title="Recent Changes"
           icon={<GitCompare className="w-4 h-4" />}
-          position="bc"
+          position="bl"
         >
           <div className="space-y-2 min-w-[220px]">
             {recentChanges.length > 0 ? recentChanges.map((change: any, i: number) => (
