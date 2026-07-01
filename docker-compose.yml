@@ -1,0 +1,179 @@
+services:
+  # PostgreSQL with PostGIS
+  postgres:
+    image: postgis/postgis:15-3.4
+    container_name: geowatch-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: geowatch-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:6333/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Express Gateway
+  express-gateway:
+    build:
+      context: ./services/express-gateway
+      dockerfile: Dockerfile
+    container_name: geowatch-express
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - DATABASE_URL=${DATABASE_URL}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_EXPIRY=${JWT_EXPIRY}
+      - SATELLITE_SERVICE_URL=http://satellite-service:8001
+      - PROCESSING_SERVICE_URL=http://processing-service:8002
+      - CHANGE_SERVICE_URL=http://change-service:8003
+      - RAG_SERVICE_URL=http://rag-service:8004
+      - REPORT_SERVICE_URL=http://report-service:8005
+      - CORS_ORIGIN=http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Satellite Service
+  satellite-service:
+    build:
+      context: ./services/satellite-service
+      dockerfile: Dockerfile
+    container_name: geowatch-satellite
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - COPERNICUS_CLIENT_ID=${COPERNICUS_CLIENT_ID}
+      - COPERNICUS_CLIENT_SECRET=${COPERNICUS_CLIENT_SECRET}
+      - COPERNICUS_USERNAME=${COPERNICUS_USERNAME}
+      - COPERNICUS_PASSWORD=${COPERNICUS_PASSWORD}
+      - GOOGLE_DRIVE_CREDENTIALS=credentials/google_drive.json
+      - GOOGLE_DRIVE_FOLDER_ID=${GOOGLE_DRIVE_FOLDER_ID}
+      - GOOGLE_OAUTH_CREDENTIALS=credentials/google_oauth.json
+      - GOOGLE_OAUTH_TOKEN=credentials/google_token.json
+      - LOCAL_STORAGE_PATH=./storage/uploads
+    volumes:
+      - ./services/satellite-service/credentials:/app/credentials
+      - satellite_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Processing Service
+  processing-service:
+    build:
+      context: ./services/processing-service
+      dockerfile: Dockerfile
+    container_name: geowatch-processing
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL_STORAGE_PATH=./storage/uploads
+      - TILE_OUTPUT_PATH=./storage/tiles
+      - GOOGLE_DRIVE_FOLDER_ID=${GOOGLE_DRIVE_FOLDER_ID}
+      - GOOGLE_OAUTH_CREDENTIALS=credentials/google_oauth.json
+      - GOOGLE_OAUTH_TOKEN=credentials/google_token.json
+      - CUDA_VISIBLE_DEVICES=0
+      - OMP_NUM_THREADS=4
+      - OPENBLAS_NUM_THREADS=4
+    volumes:
+      - ./services/satellite-service/credentials:/app/credentials
+      - satellite_storage:/app/storage
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Change Detection Service
+  change-service:
+    build:
+      context: ./services/change-service
+      dockerfile: Dockerfile
+    container_name: geowatch-change
+    ports:
+      - "8003:8003"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL_STORAGE_PATH=./storage/uploads
+      - GOOGLE_DRIVE_FOLDER_ID=${GOOGLE_DRIVE_FOLDER_ID}
+      - GOOGLE_OAUTH_CREDENTIALS=credentials/google_oauth.json
+      - GOOGLE_OAUTH_TOKEN=credentials/google_token.json
+    volumes:
+      - satellite_storage:/app/storage
+      - ./services/satellite-service/credentials:/app/credentials
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # RAG Service
+  rag-service:
+    build:
+      context: ./services/rag-service
+      dockerfile: Dockerfile
+    container_name: geowatch-rag
+    ports:
+      - "8004:8004"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - QDRANT_URL=http://qdrant:6333
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+    depends_on:
+      - qdrant
+      - postgres
+
+  # Report Service
+  report-service:
+    build:
+      context: ./services/report-service
+      dockerfile: Dockerfile
+    container_name: geowatch-report
+    ports:
+      - "8005:8005"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - RAG_SERVICE_URL=http://rag-service:8004
+      - R2_ACCOUNT_ID=placeholder
+      - R2_ACCESS_KEY_ID=placeholder
+      - R2_SECRET_ACCESS_KEY=placeholder
+    depends_on:
+      - rag-service
+      - postgres
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  satellite_storage:

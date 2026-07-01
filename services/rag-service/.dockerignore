@@ -1,0 +1,15 @@
+storage/
+.env
+.env.example
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+*.md
+.vscode/
+.idea/
+Dockerfile
+docker-compose*.yml
+tests/
+test/
