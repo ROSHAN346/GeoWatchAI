@@ -2,8 +2,8 @@
 
 # GeoWatch AI - System Architecture
 
-Version: 1.0
-Last Updated: 2026-06-20
+Version: 1.3
+Last Updated: 2026-07-17 (Phase 5++ Drive-only / RAM-only + Phase 6 prep)
 
 ---
 
@@ -22,37 +22,52 @@ GeoWatch AI follows a **distributed microservices architecture** deployed across
 
 ```text
 ┌─────────────────────────────────────────────────────────────────┐
-│                         EXTERNAL SYSTEMS                         │
+│                     EXTERNAL SYSTEMS                             │
 ├─────────────────────────────────────────────────────────────────┤
-│  Copernicus Hub    USGS EarthExplorer    Open-Meteo API          │
-│  (Satellite)       (Satellite)           (Weather - Free)        │
-└──────────┬──────────────┬─────────────────────┬─────────────────┘
-           │              │                     │
-           ↓              ↓                     ↓
+│  Copernicus Hub            Open-Meteo API   Google Drive API    │
+│  (Sentinel-2 download)     (Weather-Free)   (15 GB free tier)   │
+└──────────┬──────────────────────┬──────────────────┬─────────────┘
+           │                      │                  │
+           ↓                      ↓                  ↓
 ┌─────────────────────────────────────────────────────────────────┐
-│                      GEOWATCH AI SYSTEM                         │
+│                      GEOWATCH AI SYSTEM                          │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐         │
-│  │  Frontend   │    │   Gateway   │    │  Services   │         │
-│  │  (Next.js)  │───→│  (Express)  │───→│  (FastAPI)  │         │
-│  │  Vercel     │    │  Oracle     │    │  Oracle     │         │
-│  └─────────────┘    └─────────────┘    └─────────────┘         │
-│         │                  │                   │                │
-│         │                  ↓                   ↓                │
-│         │           ┌─────────────┐    ┌─────────────┐         │
-│         │           │  PostgreSQL │    │   Qdrant    │         │
-│         │           │  + PostGIS  │    │   Cloud     │         │
-│         │           │  weather_records│ │             │         │
-│         │           └─────────────┘    └─────────────┘         │
-│         │                                                       │
-│         ↓                                                       │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐         │
-│  │   Google    │    │ Cloudflare  │    │   Ollama    │         │
-│  │   Drive     │    │     R2      │    │   (Local)   │         │
-│  │   (15GB)    │    │   (10GB)    │    │  Qwen3 1.5B │         │
-│  └─────────────┘    └─────────────┘    └─────────────┘         │
+│  ┌─────────────┐  ┌─────────────┐  ┌──────────────────────┐    │
+│  │  Frontend   │  │   Gateway   │  │  FastAPI Services    │    │
+│  │  (Next.js)  │─→│  (Express)  │─→│  5 microservices     │    │
+│  │  localhost  │  │  Port 3001  │  │  GPU on satellite    │    │
+│  │  :3000      │  │  JWT auth   │  │  +processing         │    │
+│  └─────────────┘  └─────────────┘  └──────────┬───────────────┘    │
+│                                               │                   │
+│                       ┌───────────────────────┤                   │
+│                       │                       │                   │
+│                       ↓                       ↓                   │
+│       ┌──────────────────────┐  ┌──────────────────────────┐      │
+│       │  tmpfs RAM ONLY       │  │  Neon PostgreSQL         │      │
+│       │  /tmp  →  2 GB  sat   │  │  + PostGIS               │      │
+│       │  /tmp  →  4 GB  proc  │  │  users, regions,         │      │
+│       │  /tmp  →  2 GB  chg   │  │  satellite_images,       │      │
+│       │  (no named volumes)   │  │  spectral_indices,       │      │
+│       └──────────────────────┘  │  computed_indices,       │      │
+│                                  │  image_bounds,           │      │
+│                                  │  changes, alerts,        │      │
+│                                  │  reports, weather,       │      │
+│                                  │  + JSONB audit trail     │      │
+│                                  │     (cleanup_status,     │      │
+│                                  │      freed_bytes, …)     │      │
+│                                  └──────────────────────────┘      │
+│                                                │                   │
+│                                                ↓                   │
+│                          ┌──────────────────────────────────┐      │
+│                          │  Google Drive  (15 GB, ONLY)     │      │
+│                          │  GOOGLE_DRIVE_FOLDER_ID          │      │
+│                          │  • Sentinel-2 ZIPs (post-delete) │      │
+│                          │  • Tile overview PNGs            │      │
+│                          └──────────────────────────────────┘      │
 │                                                                 │
+│            Note: NO Cloudflare R2, NO local persistent volume. │
+│            Phase 7/8 will add Ollama (Phase 7) for RAG context. │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -152,11 +167,17 @@ GeoWatch AI follows a **distributed microservices architecture** deployed across
 │  │   Service     │  │   Service     │  │   Detection   │  │
 │  │   (8001)      │  │   (8002)      │  │   (8003)      │  │
 │  ├───────────────┤  ├───────────────┤  ├───────────────┤  │
-│  │ - Fetch sat   │  │ - Cloud rem   │  │ - Compare     │  │
-│  │ - Store meta  │  │ - Normalize   │  │ - Classify    │  │
-│  │ - Schedule    │  │ - Generate    │  │ - Vectorize   │  │
-│  │               │  │   indices     │  │ - Weather API │  │
-│  └───────────────┘  └───────────────┘  └───────────────┘  │
+│  │ - Fetch sat   │  │ - Unzip cache │  │ - Compare     │  │
+│  │ - Upload Drive│  │ - Normalize   │  │ - Classify    │  │
+│  │ - Delete ZIP  │  │ - Generate    │  │ - Vectorize   │  │
+│  │   after use   │  │   indices     │  │ - Weather API │  │
+│  │ - JSONB audit │  │ - Cache arrays│  │ - Cache-first │  │
+│  │   :cleanup_*  │  │   zstd-compr  │  │   loading     │  │
+│  │ - Drive reauth│  │ - Tile regen  │  │               │  │
+│  └───────────────┘  │   from cache  │  └───────────────┘  │
+│                      │ - Full PNG    │                      │
+│                      │   streaming   │                      │
+│                      └───────────────┘                      │
 │                                                             │
 │  ┌───────────────┐  ┌───────────────┐                      │
 │  │     RAG       │  │    Report     │                      │
@@ -166,7 +187,7 @@ GeoWatch AI follows a **distributed microservices architecture** deployed across
 │  │ - Embed docs  │  │ - Generate    │                      │
 │  │ - Vector      │  │   reports     │                      │
 │  │   search      │  │ - Store in    │                      │
-│  │ - Rerank      │  │   R2          │                      │
+│  │ - Rerank      │  │   Drive       │                      │
 │  └───────────────┘  └───────────────┘                      │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
@@ -209,13 +230,20 @@ async def process(request: ProcessRequest):
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │  ┌─────────────────────────────────────────────────────┐   │
-│  │              PostgreSQL + PostGIS                     │   │
+│  │              Neon PostgreSQL (Serverless)              │   │
+│  │              Managed cloud database                   │   │
 │  ├─────────────────────────────────────────────────────┤   │
 │  │                                                     │   │
 │  │  users ──┬── regions ──┬── satellite_images         │   │
 │  │          │             ├── changes ── reports        │   │
 │  │          │             ├── alerts                    │   │
-│  │          │             └── weather_records           │   │
+│  │          │             ├── weather_records           │   │
+│  │          │             ├── computed_indices          │   │
+│  │          │             │   (zstd-compressed float32  │   │
+│  │          │             │    arrays in BYTEA)         │   │
+│  │          │             └── image_bounds              │   │
+│  │          │                 (geographic bounds per    │   │
+│  │          │                  satellite image)         │   │
 │  │                                                     │   │
 │  │  Spatial Indexes:                                   │   │
 │  │  - regions.coordinates (GiST)                       │   │
@@ -240,6 +268,29 @@ async def process(request: ProcessRequest):
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+**Neon PostgreSQL Database:**
+- **Provider:** Neon (Serverless PostgreSQL)
+- **Connection:** SSL required, IPv4 via `family: 4` flag
+- **Location:** AWS us-east-1
+- **Schema:** 10 tables total (8 original + 2 new computed index tables)
+
+**Workflow markers (JSONB on `satellite_images.metadata`):**
+- `storage: "google_drive"` — Drive upload succeeded
+- `drive_id: "<file-id>"` — currently alive in Drive (cleared on cleanup)
+- `cleanup_status: "deleted"` — Drive ZIP gone, freed_bytes stamped
+- `cleanup_at: "<iso>"` — when the cleanup ran
+- `freed_bytes: <int>` — quota reclaimed
+- `size_bytes: <int>` — captured from Copernicus payload
+- These markers survive re-fetch UPSERT (`store_satellite_image` SELECT-then-UPDATE), so the **Process** button doesn't disappear when the user re-fetches the same image.
+
+**Computed Indices Caching:**
+- `computed_indices` table stores zstd-compressed float32 arrays in BYTEA columns
+- Processing service saves NDVI/NDWI/NDBI arrays after GPU computation
+- Change service loads cached arrays from DB (fast path) before falling back to ZIP extraction
+- Processing service also serves `/process/full_png/{image_id}/{index_name}` straight from cached array (no Drive round-trip, no extra storage)
+- ZIP files can be deleted after computation — only compressed arrays needed for future analysis
+- ~10:1 compression ratio on float32 geospatial data (10980×10980 array ≈ 460MB raw → ~45MB compressed)
 
 ---
 
@@ -281,21 +332,112 @@ async def process(request: ProcessRequest):
 
 ## 4. Data Flow Architecture
 
-### 4.1 Satellite Image Processing Flow
+### 4.1 Satellite Image Processing Flow (Drive-only / RAM-only / Cache-first)
 
 ```
-┌──────────────┐     ┌──────────────┐     ┌──────────────┐
-│  Copernicus  │     │   Memory     │     │   FastAPI    │
-│     API      │────→│   (Buffer)   │────→│  Processing  │
-└──────────────┘     └──────────────┘     └──────┬───────┘
-                                                  │
-                          ┌───────────────────────┼───────────────────────┐
-                          │                       │                       │
-                          ↓                       ↓                       ↓
-                   ┌──────────────┐       ┌──────────────┐       ┌──────────────┐
-                   │ Google Drive │       │  PostgreSQL  │       │   Qdrant     │
-                   │ (Tiles)      │       │  (Metadata)  │       │ (Embeddings) │
-                   └──────────────┘       └──────────────┘       └──────────────┘
+┌─────────────┐      ┌──────────────────┐      ┌──────────────────┐
+│  Copernicus │      │  /tmp (tmpfs RAM │      │  FastAPI         │
+│     API     │─────→│  2 GB scratch)   │─────→│  satellite-svc   │
+└─────────────┘      └──────────────────┘      └────────┬─────────┘
+                                                          │
+                                              ┌───────────┴──────────┐
+                                              │                      │
+                                              ↓                      ↓
+                                    ┌────────────────────┐   ┌──────────────────┐
+                                    │  Google Drive      │   │  Neon DB         │
+                                    │  (15 GB ONLY       │   │  satellite_imgs  │
+                                    │   persistent store)│   │  (BEFORE cleanup)│
+                                    │  ZIP uploaded,     │   │  metadata:       │
+                                    │  then POST-process │   │   storage,       │
+                                    │  DELETE'd to free  │   │   drive_id,      │
+                                    │  quota             │   │   download_url   │
+                                    └─────────┬──────────┘   └──────────────────┘
+                                              │ cleanup_status='deleted'
+                                              │ + freed_bytes stamped
+                                              ↓
+                                    ┌────────────────────┐
+                                    │  Neon DB           │
+                                    │  metadata:         │
+                                    │   cleanup_status,  │
+                                    │   freed_bytes,     │
+                                    │   cleanup_at       │
+                                    └────────────────────┘
+                                                          (later)
+                                              ┌───────────────────────────┐
+                                              │  GET /process/indices     │
+                                              │  ↓                        │
+                                              │  cache hit (~1-2 s):      │
+                                              │  skip GPU/Copernicus/Drive│
+                                              │  return cached arrays     │
+                                              └───────────────────────────┘
+                                                          │
+                                                          ↓
+                                              ┌───────────────────────────┐
+                                              │  GET /process/full_png/   │
+                                              │  {image_id}/{index_name}  │
+                                              │  → PIL colormap →         │
+                                              │  StreamingResponse PNG    │
+                                              └───────────────────────────┘
+```
+
+**Cache fast-path rule** (gated by `ENABLE_CACHE_FAST_PATHS=true`, default):
+
+```
+Repeat call to /process/indices:
+   ├─ has_computed_index(image_id, "NDVI") AND … AND "NDBI"?
+   │     YES → load spectral_indices rows (no Drive, no GPU) → 1-2 s
+   │     NO  → extract bands → GPU compute → store in computed_indices → colormap → 60-65 s
+   └─ always: stamp computed_at, freed_bytes if Drive delete follows
+```
+
+**Garbage collection trail** (only after a successful compute):
+
+```
+_process_index loop completes for NDVI/NDWI/NDBI
+    ↓ (gated by DELETE_COPERNICUS_ZIP_AFTER_PROCESS=true AND NOT KEEP_COPERNICUS_ZIP)
+_cleanup_copernicus_zip(image)
+    ↓ DriveUploader.delete_file(metadata.drive_id) → {deleted, already_gone}
+mark_zip_cleaned_up(image_id, freed_bytes):
+    UPDATE satellite_images
+      SET metadata = (metadata - 'drive_id')
+                    || jsonb_build_object('cleanup_status','deleted',
+                                         'cleanup_at',$iso,
+                                         'freed_bytes',$int)
+    WHERE image_id = …
+    ↓ (next re-fetch UPSERT preserves these markers)
+```
+
+**Computed Indices Caching Flow (now serving multi-layer view):**
+```
+Processing Service                          Change Service          Frontend
+      │                                            │                     │
+      ├─ Extract bands from ZIP                    │                     │
+      ├─ Compute NDVI/NDWI/NDBI (GPU)             │                     │
+      ├─ Store compressed arrays → Neon DB         │                     │
+      │  (computed_indices table)                  │                     │
+      ├─ Generate tile PNGs (256²) → tile PNGs     │                     │
+      │  → RAM-only static mount /tiles             │                     │
+      │                              ┌────────────┤                     │
+      │                              │            │                     │
+      │                         Check DB    Load ZIP bands              │
+      │                         (fast path)  (slow path)                │
+      │                              │            │                     │
+      │                              ↓            ↓                     │
+      │                         Decompress    Compute from              │
+      │                         zstd arrays   raw .jp2 files            │
+      │                              │            │                     │
+      │                              └────────────┤                     │
+      │                                            │                     │
+      │                         Compare & detect changes               │
+      │                                            │                     │
+      └────────────────────────────────────────────┘                     │
+                                                                         │
+Frontend hits GET /process/state/{image_id} ─── (3 SQL queries, 50 ms) ──▶│
+Frontend renders: View · Process · Download + workflow chips              │
+Frontend hits GET /process/full_png/{image_id}/{NDVI|NDWI|NDBI} ────────▶│
+                                                                         │
+       Leaflet ImageOverlay × 3 (NDWI z50 → NDVI z60 → NDBI z70),       │
+       each 0.55 opacity, independently togglable in sidebar             │
 ```
 
 ### 4.2 Weather Data Flow (Open-Meteo)
@@ -384,13 +526,27 @@ async def process(request: ProcessRequest):
 
 | Method | Endpoint | Service | Description |
 |--------|----------|---------|-------------|
-| POST | /satellite/fetch | Satellite | Fetch satellite data |
-| POST | /process/analyze | Processing | Process image |
-| POST | /change/detect | Change | Detect changes |
-| GET | /weather/:region_id | Change | Get weather data |
-| POST | /weather/fetch | Change | Fetch from Open-Meteo |
-| POST | /rag/query | RAG | Query RAG system |
-| POST | /report/generate | Report | Generate report |
+| POST | /satellite/fetch                 | Satellite | Fetch satellite data (UPSERT preserves workflow state) |
+| POST | /satellite/download/:id          | Satellite | Download ZIP + upload to Drive |
+| POST | /satellite/cleanup/:id           | Satellite | Delete Drive ZIP + write cleanup_status audit |
+| POST | /satellite/drive/reauth/start    | Satellite | Begin OAuth reauth flow (returns auth url) |
+| POST | /satellite/drive/reauth/complete | Satellite | Finalize Drive OAuth with consent code |
+| GET  | /satellite/metadata/:id          | Satellite | Read satellite_images row + metadata JSONB |
+| GET  | /satellite/list/:region_id       | Satellite | List all images for a region (ascending by date) |
+| POST | /process/indices                 | Processing | Compute NDVI/NDWI/NDBI from ZIP (cache fast path) |
+| POST | /process/tiles                   | Processing | Generate tiles (cache fast path) |
+| GET  | /process/state/{image_id}        | Processing | Fast workflow-state lookup (DB only, no Drive/GPU) |
+| GET  | /process/full_png/{image_id}/{index_name} | Processing | Stream full-res colormap PNG from cached array |
+| POST | /process/analyze                 | Processing | Analyze image metadata + bounds |
+| POST | /change/detect                   | Change     | Detect changes between two images |
+| GET  | /change/history                  | Change     | Get change history for a region |
+| GET  | /change/statistics               | Change     | Get aggregated change statistics |
+| GET  | /weather/:region_id              | Change     | Get cached Open-Meteo weather data |
+| GET  | /weather/:region_id/current      | Change     | Get current weather from Open-Meteo |
+| POST | /weather/fetch                   | Change     | Fetch historical weather from Open-Meteo |
+| POST | /rag/query                       | RAG        | Query RAG system |
+| POST | /rag/embed                       | RAG        | Embed a document |
+| POST | /report/generate                 | Report     | Generate report |
 
 ### 5.2 Service Discovery
 
@@ -470,9 +626,19 @@ services:
 │  │  ├── processing-service (500MB)                     │   │
 │  │  ├── change-service (300MB)                         │   │
 │  │  ├── rag-service (300MB)                            │   │
-│  │  ├── report-service (200MB)                         │   │
-│  │  └── postgresql (500MB)                             │   │
-│  │  Total: ~2.3GB                                      │   │
+│  │  └── report-service (200MB)                         │   │
+│  │  Total: ~1.8GB                                      │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │              Neon PostgreSQL (Serverless)             │   │
+│  │              Managed cloud database                   │   │
+│  ├─────────────────────────────────────────────────────┤   │
+│  │  - 10 tables (users, regions, satellite_images,     │   │
+│  │    spectral_indices, computed_indices, image_bounds, │   │
+│  │    changes, reports, alerts, weather_records)        │   │
+│  │  - SSL + IPv4 connection                            │   │
+│  │  - Free tier (0.5GB storage)                        │   │
 │  └─────────────────────────────────────────────────────┘   │
 │                                                             │
 │  ┌─────────────────────────────────────────────────────┐   │
@@ -508,8 +674,8 @@ services:
 │  ├─────────────────────────────────────────────────────┤   │
 │  │  Docker Desktop                                      │   │
 │  │  ├── All services (same as production)              │   │
-│  │  └── PostgreSQL + PostGIS                           │   │
-│  │                                                     │   │
+│  │  │   (no local PostgreSQL — uses Neon cloud)        │   │
+│  │  │                                                   │   │
 │  │  Ollama (Local)                                      │   │
 │  │  └── Qwen3 1.5B (2GB VRAM)                         │   │
 │  │                                                     │   │
@@ -535,37 +701,60 @@ services:
     ports:
       - "3001:3001"
     environment:
-      - DATABASE_URL=postgresql://user:pass@postgres:5432/geowatch
+      - DATABASE_URL=${DATABASE_URL}
       - SATELLITE_SERVICE_URL=http://satellite-service:8001
       - PROCESSING_SERVICE_URL=http://processing-service:8002
       - CHANGE_SERVICE_URL=http://change-service:8003
       - RAG_SERVICE_URL=http://rag-service:8004
       - REPORT_SERVICE_URL=http://report-service:8005
-    depends_on:
-      - postgres
 
   satellite-service:
     build: ./services/satellite-service
     ports:
       - "8001:8001"
+    tmpfs:
+      - /tmp:size=2g,uid=1000,gid=1000
     environment:
-      - DATABASE_URL=postgresql://user:pass@postgres:5432/geowatch
+      - DATABASE_URL=${DATABASE_URL}
       - COPERNICUS_CLIENT_ID=${COPERNICUS_CLIENT_ID}
       - COPERNICUS_CLIENT_SECRET=${COPERNICUS_CLIENT_SECRET}
+      - GOOGLE_DRIVE_FOLDER_ID=${GOOGLE_DRIVE_FOLDER_ID}
+      - DRIVE_STORAGE_MODE=oauth
+      - LOCAL_STORAGE_PATH=/tmp/geowatch_scratch
+      - DELETE_COPERNICUS_ZIP_AFTER_PROCESS=true
+      - KEEP_COPERNICUS_ZIP=false
 
   processing-service:
     build: ./services/processing-service
     ports:
       - "8002:8002"
+    tmpfs:
+      - /tmp:size=4g,uid=1000,gid=1000
     environment:
-      - DATABASE_URL=postgresql://user:pass@postgres:5432/geowatch
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL_STORAGE_PATH=/tmp/geowatch_scratch
+      - TILE_OUTPUT_PATH=/tmp/geowatch_tiles
+      - ENABLE_CACHE_FAST_PATHS=true
+      - PURGE_LOCAL_ZIP_AFTER_CACHE=true
+      - DELETE_COPERNICUS_ZIP_AFTER_PROCESS=true
+      - KEEP_COPERNICUS_ZIP=false
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
 
   change-service:
     build: ./services/change-service
     ports:
       - "8003:8003"
+    tmpfs:
+      - /tmp:size=2g,uid=1000,gid=1000
     environment:
-      - DATABASE_URL=postgresql://user:pass@postgres:5432/geowatch
+      - DATABASE_URL=${DATABASE_URL}
+      - LOCAL_STORAGE_PATH=/tmp/geowatch_scratch
 
   rag-service:
     build: ./services/rag-service
@@ -580,21 +769,8 @@ services:
     ports:
       - "8005:8005"
     environment:
-      - DATABASE_URL=postgresql://user:pass@postgres:5432/geowatch
-      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID}
-      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID}
-      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY}
-
-  postgres:
-    image: postgis/postgis:15-3.4
-    environment:
-      POSTGRES_DB: geowatch
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: pass
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+      - DATABASE_URL=${DATABASE_URL}
+      - GOOGLE_DRIVE_FOLDER_ID=${GOOGLE_DRIVE_FOLDER_ID}
 
   qdrant:
     image: qdrant/qdrant:latest
@@ -603,8 +779,11 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+# Note: No satellite_storage named volume in Phase 5++ — everything lives
+# in tmpfs while running the containers, only Neon PG + Google Drive
+# persist between restarts.
+
 volumes:
-  postgres_data:
   qdrant_data:
 ```
 
@@ -659,20 +838,20 @@ Response: { "status": "healthy", "uptime": 12345 }
 |-----------|-------|------------|
 | Oracle Cloud | 4 cores, 24GB | Optimize services |
 | Qdrant Cloud | 1GB | Prune old vectors |
-| Google Drive | 15GB | Process & discard raw |
-| Cloudflare R2 | 10GB | Compress reports |
+| Google Drive | 15GB | **Process & discard raw** — every ZIP is deleted after compute; tile PNGs cached for 256² overviews only |
 | Ollama | 4GB VRAM | Use 1.5B model |
+| tmpfs scratch | 2 GB / 4 GB / 2 GB | Auto-purged on container exit; only Drive ZIP + DB row survive |
 
 ### 10.2 Future Scaling Path
 
 ```
-Phase 1: Current (Free Tier)
+Phase 1: Current (Drive + Neon + tmpfs)
     ↓
-Phase 2: Add Redis (caching)
+Phase 2: Add Redis (cache fast paths become sub-100 ms)
     ↓
-Phase 3: Upgrade Qdrant (more vectors)
+Phase 3: Upgrade storage quota (Drive → Cloudflare R2 reports in Phase 6)
     ↓
-Phase 4: Add worker nodes (processing)
+Phase 4: Add worker nodes (multi-region processing)
     ↓
 Phase 5: Multi-region deployment
 ```
@@ -685,7 +864,7 @@ Phase 5: Multi-region deployment
 
 | Data | Backup Location | Frequency |
 |------|----------------|-----------|
-| PostgreSQL | Oracle Cloud snapshots | Daily |
+| PostgreSQL | Neon auto-backups | Continuous |
 | Qdrant | Export to R2 | Weekly |
 | Google Drive | Built-in versioning | Continuous |
 | Code | GitHub | Every commit |

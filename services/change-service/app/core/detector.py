@@ -18,6 +18,8 @@ from app.core.database import (
     get_weather_for_period,
     store_change,
     create_alert,
+    load_all_computed_indices,
+    has_computed_indices,
 )
 from app.core.severity import (
     calculate_severity,
@@ -72,6 +74,20 @@ class ChangeDetector:
                 f"No spectral indices computed for {image_b_id}. Run processing first."
             )
 
+        # Try loading cached computed indices from database first (fast path)
+        cached_a = load_all_computed_indices(image_a_id)
+        cached_b = load_all_computed_indices(image_b_id)
+
+        if cached_a and cached_b:
+            logger.info(f"Using cached computed indices for {image_a_id} and {image_b_id}")
+            result = self._detect_from_cached(
+                region_id, image_a, image_b, cached_a, cached_b,
+                indices_a_db, indices_b_db,
+            )
+            return result
+
+        # Fallback to ZIP extraction (slow path)
+        logger.info(f"Cached indices not found. Falling back to ZIP extraction.")
         zip_a = find_zip_for_image(image_a_id)
         zip_b = find_zip_for_image(image_b_id)
 
@@ -108,6 +124,123 @@ class ChangeDetector:
             )
 
         return result
+
+    def _detect_from_cached(
+        self,
+        region_id: int,
+        image_a: dict,
+        image_b: dict,
+        cached_a: Dict[str, np.ndarray],
+        cached_b: Dict[str, np.ndarray],
+        indices_a_db: dict,
+        indices_b_db: dict,
+    ) -> Dict[str, Any]:
+        """Fast change detection using cached computed indices from database."""
+        ndvi_a = cached_a["NDVI"]
+        ndvi_b = cached_b["NDVI"]
+        ndwi_a = cached_a["NDWI"]
+        ndwi_b = cached_b["NDWI"]
+        ndbi_a = cached_a["NDBI"]
+        ndbi_b = cached_b["NDBI"]
+
+        effective_pixel_size_m = 10.0 * 10
+        image_dims = f"{ndvi_a.shape[1]}x{ndvi_a.shape[0]}"
+
+        # Compute deltas (fast numpy operation)
+        delta_ndvi = ndvi_b - ndvi_a
+        delta_ndwi = ndwi_b - ndwi_a
+        delta_ndbi = ndbi_b - ndbi_a
+
+        del ndvi_a, ndvi_b, ndwi_a, ndwi_b, ndbi_a, ndbi_b
+        gc.collect()
+
+        change_mask = self._create_change_mask(delta_ndvi, delta_ndwi, delta_ndbi)
+
+        total_pixels = change_mask.size
+        veg_change = float(np.nanmean(delta_ndvi))
+        water_change = float(np.nanmean(delta_ndwi))
+        urban_change = float(np.nanmean(delta_ndbi))
+
+        change_type_stats = compute_change_by_type(
+            delta_ndvi, delta_ndwi, delta_ndbi, self.threshold
+        )
+
+        del delta_ndvi, delta_ndwi, delta_ndbi
+        gc.collect()
+
+        cleaned_mask = clean_change_mask(change_mask, min_change_pixels=50)
+        del change_mask
+        gc.collect()
+
+        # For cached detection, we don't have transform - use approximate polygons
+        polygons = None  # Would need stored bounds to generate polygons
+
+        area_km2 = compute_change_area_km2(cleaned_mask, None, pixel_size_m=effective_pixel_size_m)
+        percent_changed = compute_percent_changed(cleaned_mask, total_pixels)
+
+        base_severity_score = calculate_severity(veg_change, water_change, urban_change)
+        base_severity = get_severity_label(base_severity_score)
+
+        weather_context = self._get_weather_context(region_id, image_a, image_b)
+
+        final_severity = base_severity
+        if weather_context:
+            final_severity = adjust_severity_for_weather(
+                base_severity, weather_context, veg_change
+            )
+
+        details = {
+            "areas_affected_km2": round(area_km2, 4),
+            "percent_changed": round(percent_changed, 4),
+            "image_a": image_a["image_id"],
+            "image_b": image_b["image_id"],
+            "image_a_date": str(image_a["date"]) if image_a.get("date") else None,
+            "image_b_date": str(image_b["date"]) if image_b.get("date") else None,
+            "image_dimensions": image_dims,
+            "change_type_stats": change_type_stats,
+            "computation_method": "cached_database_arrays",
+        }
+
+        if weather_context:
+            weather_context["weather_impact"] = generate_weather_impact_text(
+                weather_context, veg_change
+            )
+
+        change_id = store_change(
+            region_id=region_id,
+            previous_image_id=image_a["id"],
+            current_image_id=image_b["id"],
+            vegetation_change=round(veg_change, 4),
+            water_change=round(water_change, 4),
+            urban_change=round(urban_change, 4),
+            severity=final_severity,
+            geometry_wkt=None,
+            weather_context=weather_context,
+            details=details,
+        )
+
+        alerts_created = 0
+        if final_severity in ("HIGH", "CRITICAL"):
+            alert_type = self._determine_alert_type(veg_change, water_change, urban_change)
+            message = self._generate_alert_message(
+                alert_type, veg_change, water_change, urban_change, final_severity
+            )
+            create_alert(region_id, change_id, alert_type, final_severity, message)
+            alerts_created = 1
+
+        return {
+            "change_id": change_id,
+            "region_id": region_id,
+            "vegetation_change": round(veg_change, 4),
+            "water_change": round(water_change, 4),
+            "urban_change": round(urban_change, 4),
+            "severity": final_severity,
+            "severity_score": round(base_severity_score, 2),
+            "weather_context": weather_context,
+            "polygons": polygons,
+            "details": details,
+            "alerts_created": alerts_created,
+        }
 
     def _detect_from_raster(
         self,

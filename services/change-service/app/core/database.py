@@ -4,6 +4,8 @@ from typing import Optional, List, Dict, Any
 
 import psycopg2
 import psycopg2.extras
+import numpy as np
+import zstandard as zstd
 
 from app.core.config import settings
 
@@ -11,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def get_db():
-    return psycopg2.connect(settings.DATABASE_URL)
+    return psycopg2.connect(settings.DATABASE_URL, sslmode="require", connect_timeout=10)
 
 
 def get_spectral_indices(image_id: str) -> Optional[Dict[str, Any]]:
@@ -149,6 +151,107 @@ def get_weather_for_period(
                 (region_id, start_date, end_date),
             )
             return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def get_recent_weather(region_id: int, limit: int = 30) -> List[Dict[str, Any]]:
+    """Return the most recent N weather records for a region (latest first)."""
+    conn = get_db()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT date, temperature as temp_max, rainfall as precipitation,
+                       humidity, wind_speed
+                FROM weather_records
+                WHERE region_id = %s
+                ORDER BY date DESC
+                LIMIT %s
+                """,
+                (region_id, limit),
+            )
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def upsert_weather_records(region_id: int, records: List[Dict[str, Any]]) -> int:
+    """Idempotent bulk insert of weather records for a region. Returns rows affected."""
+    if not records:
+        return 0
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            for r in records:
+                cur.execute(
+                    """
+                    INSERT INTO weather_records (region_id, date, temperature, rainfall, wind_speed)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (region_id, date) DO UPDATE SET
+                        temperature = EXCLUDED.temperature,
+                        rainfall    = EXCLUDED.rainfall,
+                        wind_speed  = EXCLUDED.wind_speed
+                    """,
+                    (
+                        region_id,
+                        r["date"],
+                        r.get("temp_max"),
+                        r.get("precipitation"),
+                        r.get("wind_speed"),
+                    ),
+                )
+            conn.commit()
+            return len(records)
+    finally:
+        conn.close()
+
+
+def load_computed_index(image_id: str, index_name: str) -> Optional[np.ndarray]:
+    """Load a cached computed index array from PostgreSQL."""
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT index_data, array_shape, array_dtype FROM computed_indices "
+                "WHERE image_id = %s AND index_name = %s",
+                (image_id, index_name),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            
+            compressed = row[0]
+            shape = tuple(int(x) for x in row[1].split(","))
+            dtype = row[2]
+            
+            raw = zstd.decompress(bytes(compressed))
+            return np.frombuffer(raw, dtype=dtype).reshape(shape)
+    finally:
+        conn.close()
+
+
+def load_all_computed_indices(image_id: str) -> Optional[Dict[str, np.ndarray]]:
+    """Load all computed indices (NDVI, NDWI, NDBI) for an image from PostgreSQL."""
+    indices = {}
+    for index_name in ["NDVI", "NDWI", "NDBI"]:
+        array = load_computed_index(image_id, index_name)
+        if array is None:
+            return None
+        indices[index_name] = array
+    return indices
+
+
+def has_computed_indices(image_id: str) -> bool:
+    """Check if computed indices exist for an image."""
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM computed_indices WHERE image_id = %s",
+                (image_id,),
+            )
+            return cur.fetchone()[0] >= 3  # NDVI, NDWI, NDBI
     finally:
         conn.close()
 

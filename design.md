@@ -4,8 +4,8 @@
 
 ### AI-Powered Geospatial Monitoring & Advanced RAG Intelligence Platform
 
-Version: 2.0 (Finalized)
-Last Updated: 2026-06-20
+Version: 2.1 (Finalized + Phase 5++ hardening)
+Last Updated: 2026-07-17
 
 ---
 
@@ -53,7 +53,9 @@ The platform consists of:
 * Service-Oriented Design
 * Local-First AI (Ollama)
 * Explainable AI
-* Cloud-First Storage
+* **Cloud-First, Drive-Only Storage** (Phase 5++)
+* **RAM-Only Scratch (tmpfs)** (Phase 5++)
+* **Cache-First Compute** (Phase 5++)
 * Zero-Cost Infrastructure
 * Event-Driven Processing
 * Geospatial Awareness
@@ -377,14 +379,19 @@ Metadata → PostgreSQL
 ### Input
 
 ```text
-Previous Image (processed tiles from Google Drive)
-Current Image (processed tiles from Google Drive)
+Previous Image (cached zstd-compressed float32 arrays OR Copernicus ZIP)
+Current Image (cached zstd-compressed float32 arrays OR Copernicus ZIP)
 ```
+
+> **Phase 5+:** cached zstd-compressed arrays from `computed_indices` table are loaded FIRST.
+> Copernicus ZIP extraction is only used as a slow-path fallback when the cache is cold.
 
 ### Process
 
 ```text
-1. Feature Extraction (NDVI, NDWI, NDBI)
+1. Cache check (compute_index_table)
+    ├─ HIT: decompress zstd → float32 (~45 MB per array)
+    └─ MISS: extract bands from ZIP → GPU compute → cache write
     ↓
 2. Difference Calculation (pixel-wise subtraction)
     ↓
@@ -402,6 +409,7 @@ Vegetation Loss: area (km²), percentage, severity
 Water Reduction: area (km²), percentage, severity
 Urban Expansion: area (km²), percentage, severity
 Change Map: GeoJSON polygons
+Audit markers: cleanup_status, freed_bytes (when Drive ZIP deleted)
 ```
 
 ---
@@ -483,7 +491,7 @@ Report Agent
 
 ---
 
-## 16. Report Generation
+## 16. Report Generation (Phase 6 — partial)
 
 ### Input
 
@@ -503,11 +511,12 @@ Environmental Report
     - Data Visualization
 ```
 
-### Storage
+### Storage (Phase 5++ alignment)
 
-* Report content → Cloudflare R2
-* Metadata → PostgreSQL
-* Embeddings → Qdrant Cloud
+* Report content → **Google Drive** (15 GB free tier; primary persistent store)
+* Metadata → PostgreSQL (Neon)
+* Embeddings → Qdrant Cloud (Phase 6)
+* Archived Z2 + Cloudflare R2 → deferred; only added if Drive quota fills up.
 
 ---
 
@@ -603,20 +612,41 @@ YOUR LAPTOP
 ### Cloud Allocation
 
 | Service | Free Limit | Usage |
-|---------|-----------|-------|
-| Google Drive | 15GB | Processed satellite tiles |
-| Cloudflare R2 | 10GB | Reports, static assets |
-| Qdrant Cloud | 1GB | Vector embeddings |
-| Oracle Cloud | 50GB boot | Application code, DB |
+|---------|-----------|--------|
+| Google Drive | 15GB | **Only persistent blob store** (Z2s, tile overviews, future reports) |
+| tmpfs `/tmp` | 2 GB / 4 GB / 2 GB | **RAM-only scratch** for all 4 worker services (satellite, processing, change) |
+| Qdrant Cloud | 1GB | Vector embeddings (Phase 6) |
+| Oracle Cloud | 50GB boot | Application code (DB lives in Neon) |
+| Cloudflare R2 | 10GB | (Deferred) — only added if Drive fills |
 
-### Data Flow (Zero Local Storage)
+### Data Flow (Drive-only / RAM-only / cache-first)
 
 ```text
-Copernicus API → Memory → Process → Google Drive
-                                  → PostgreSQL (metadata)
-                                  → Qdrant (embeddings)
-                                  → R2 (reports)
-                                  → Delete from memory
+Copernicus API → /tmp (tmpfs 2 GB satellite) → FastAPI satellite-svc
+                                                ↓
+                                  Google Drive (upload ZIP)
+                                                ↓
+                                  /tmp (tmpfs 4 GB processing) → FastAPI processing-svc
+                                                ↓
+                                  PostgreSQL (computed_indices zstd arrays)
+                                                ↓
+                                  DELETE Drive ZIP + audit trail
+                                                ↓
+                                  Frontend GET /process/state/{id}    (50 ms)
+                                                ↓
+                                  Frontend GET /process/full_png/...  (StreamingResponse PNG from cache)
+                                                ↓
+                                  Leaflet ImageOverlay × 3 (NDVI, NDWI, NDBI)
+
+  Wiped at exit:
+    - /tmp scratch (tmpfs)
+    - /tmp tile overviews (tmpfs)
+    - Drive-Z2 (deleted but tracked in metadata.cleanup_status='deleted')
+
+  Persist all restarts:
+    - Drive (Google Drive ZIPs + tile overviews)
+    - PostgreSQL (Neon, serverless)
+    - Qdrant (Phase 6)
 ```
 
 ---
@@ -625,17 +655,31 @@ Copernicus API → Memory → Process → Google Drive
 
 | Decision | Reason |
 |----------|--------|
-| PostgreSQL + PostGIS | Geospatial queries, free on Oracle |
+| PostgreSQL + PostGIS | Geospatial queries, free on Oracle / on Neon in Phase 5++ |
+| **Neon (Serverless PostgreSQL)** | Phase 5++ migration; no local Postgres container |
 | Qdrant Cloud | Free 1GB, no self-hosting needed |
 | Ollama | Free local LLM inference |
 | Qwen3 1.5B | Fits 4GB VRAM, good quality |
 | BGE-M3 | Free, multilingual embeddings |
 | Next.js 15 | Modern frontend, Vercel deploy |
 | Leaflet | Lightweight, open-source |
-| Google Drive | 15GB free storage |
-| Cloudflare R2 | 10GB free, no egress fees |
-| Oracle Cloud | 24GB RAM always-free |
+| **Google Drive (only persistent blob)** | 15GB free; replaces R2 as primary store in Phase 5++ |
+| **tmpfs (RAM-only scratch)** | Phase 5++: replaces satellite_storage named volume; no local persistence |
+| **Drive delete + JSONB audit** | `cleanup_status='deleted'`, `freed_bytes` stamped — keeps workflow reproducible |
+| **`store_satellite_image` UPSERT preserves workflow** | Re-fetching same image must not wipe Drive markers |
+| **`/process/full_png/{id}/{idx}` streaming** | Phase 6 prep: full-res image PNG from cached float32, no Drive round-trip |
+| **`/process/state/{id}` lookup** | Phase 6 prep: 3 SQL queries, ~50 ms — drives the row UI state machine |
+| Oracle Cloud | 24GB RAM always-free (production target) |
 | Open-Meteo | Free weather API, no API key required |
+
+---
+
+## 22.a Reserved Future Replacements
+
+| Decision | Reason |
+|----------|--------|
+| Cloudflare R2 → never activated | Drive is sufficient at 15 GB when ZIPs are deleted after compute |
+| Local Postgres container | Neon free tier replaces it |
 
 ---
 

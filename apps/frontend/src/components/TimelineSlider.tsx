@@ -28,7 +28,16 @@ export function TimelineSlider({
   const end = new Date(endDate).getTime();
 
   const fmt = (ts: number) =>
-    new Date(ts).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+    new Date(ts).toLocaleDateString("en-US", {
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+
+  const fmtIsoDate = (ts: number) => {
+    const d = new Date(ts);
+    return Number.isFinite(d.getTime()) ? d.toISOString().split("T")[0] : "";
+  };
 
   return (
     <Card
@@ -74,7 +83,7 @@ export function TimelineSlider({
             max={end}
             onChange={(_, v) => onChange(v as [number, number])}
             valueLabelDisplay="auto"
-            valueLabelFormat={(v) => new Date(v).toLocaleDateString()}
+            valueLabelFormat={fmtIsoDate}
             disableSwap
             sx={{
               color: "primary.main",

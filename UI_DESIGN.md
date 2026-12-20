@@ -1,7 +1,14 @@
-# GeoWatch AI - Design System v3.0
+# GeoWatch AI - Design System v3.1
+
+> Last updated: 2026-07-17 (Phase 5+ map: Eye-icon metadata drawer, multi-layer overlays, workflow chips)
 
 ## Design Philosophy
 Map-first architecture with floating glassmorphism widgets. Deep dark backgrounds with cyan/emerald gradient accents. Data-dense real-time dashboard inspired by aviation/monitoring systems.
+
+Phase 5+ additions:
+- Per-row metadata drawer (Eye/EyeOff toggle) on every satellite image row.
+- Workflow chips: `⚡ Analyzed · just now · -1.2 GB` (emerald, computed), `✓ Downloaded · <size>` (amber, downloaded only), `in DB` (cyan, every DB row).
+- Multi-layer map: NDVI/NDWI/NDBI stacked as semi-transparent `<ImageOverlay>` instances, sidebar toggles now multi-select.
 
 ---
 
@@ -178,6 +185,24 @@ Base unit: 4px
 - Draggable (optional)
 - Close/minimize button
 
+### Satellite Row Metadata Drawer (Phase 5+)
+- Trigger: cyan Eye icon on the left edge of every row, toggles `Eye`/`EyeOff`
+- Container: inline below row, `border-t border-white/5`
+- Layout: 2-column grid (Source/Resolution, Bands/Product, Storage/Size, Drive ID link, Cleanup status, Computed count)
+- Storage icon variants: green `HardDrive` (Drive alive), amber `CloudOff` (Drive deleted), muted `Database` (PostgreSQL only)
+- Computed indicator: emerald `CheckCircle2` plus `last_computed_at`
+
+### Workflow Chip (Phase 5+)
+- Surface: emerald `⚡ Analyzed · <rel_time> · -<freed>` (computed)
+- Surface: amber `✓ Downloaded · <size>` (downloaded only)
+- Surface: cyan text `Database · in DB` (every fetched row)
+- Tooltip: full audit text on hover
+
+### Multi-Layer Overlay Stack (Phase 5+)
+- Order (z-index): NDWI z=50 → NDVI z=60 → NDBI z=70 (each semi-transparent)
+- Default opacity: 0.55; user can hide/show independently
+- Cache-buster: `?t={Date.now()}` on full_png URL so toggles re-render
+
 ---
 
 ## Animations
@@ -270,6 +295,19 @@ Base unit: 4px
 - Default size: 20px (sidebar), 16px (inline), 24px (headers)
 - Color: inherit from parent text color
 - Stroke width: 1.5px (default)
+
+### Icons used in Map row (Phase 5+)
+| Icon | Use |
+|---|---|
+| `Eye` / `EyeOff` | Row metadata drawer toggle (cyan) |
+| `Download` | Download Copernicus ZIP button |
+| `Zap` | Analyzed / instant cache hit |
+| `Package` | Downloaded only |
+| `Database` | In DB only |
+| `HardDrive` | Stored in Google Drive |
+| `CloudOff` | Drive file deleted |
+| `CheckCircle2` | Computed (3+ indices cached) |
+| `Link` (alias `LinkIcon`) | "Open ↗" link to Drive |
 
 ---
 

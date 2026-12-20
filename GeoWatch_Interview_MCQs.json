@@ -1,0 +1,2306 @@
+{
+  "subject": "GeoWatch Project Interview",
+  "level": "beginner",
+  "questions": [
+    {
+      "id": 1,
+      "question": "What is the architecture pattern used in the GeoWatch project?",
+      "options": [
+        "Monolithic architecture",
+        "Serverless architecture",
+        "Event-driven architecture",
+        "Distributed Microservices with API Gateway"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch uses a Distributed Microservices architecture with an Express.js API Gateway that proxies requests to 5 FastAPI backend services.\nEach service handles a specific domain: satellite, processing, change detection, RAG, and report generation.\nThe API Gateway at port 3001 acts as a single entry point and uses http-proxy-middleware to route traffic.\nThis pattern allows independent scaling, development, and deployment of each service.\nCommunication between services happens via HTTP on Docker's internal network.\nKey takeaway: Microservices architecture separates concerns, making the system more maintainable and scalable compared to monolithic designs.",
+      "interviewTip": "Interviewer may ask why microservices over monolith — be ready to explain independent deployment, tech stack flexibility, and fault isolation.",
+      "interviewQA": [
+        {
+          "q": "Why use an API Gateway in microservices?",
+          "a": "An API Gateway provides a single entry point for all client requests. It handles cross-cutting concerns like authentication, rate limiting, logging, and request routing. It also shields internal service topology from clients and can perform protocol translation (e.g., HTTP to gRPC)."
+        },
+        {
+          "q": "What is the difference between synchronous and asynchronous communication in microservices?",
+          "a": "Synchronous communication (HTTP/REST) means the caller waits for a response — suitable for real-time queries. Asynchronous communication (message queues like RabbitMQ, Kafka) means the caller sends a message and continues — suitable for background tasks. GeoWatch primarily uses synchronous HTTP calls via http-proxy-middleware."
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "question": "What does the Express.js API Gateway in GeoWatch use to forward requests to FastAPI services?",
+      "options": [
+        "node-fetch",
+        "http-proxy-middleware",
+        "XMLHttpRequest",
+        "axios.get()"
+      ],
+      "correct": 1,
+      "explanation": "The Express gateway uses http-proxy-middleware to transparently proxy requests to FastAPI backend services.\nFor example, requests to /satellite/* are forwarded to http://satellite-service:8001.\nThis middleware handles connection pooling, timeout management, and error forwarding.\nIt allows the gateway to remain stateless while services handle business logic.\nThe proxy is configured with a 600-second timeout for long-running satellite downloads.\nKey takeaway: http-proxy-middleware is the standard way to implement reverse proxying in Node.js Express applications.",
+      "interviewTip": "Be ready to explain the difference between API Gateway proxy pattern vs direct service-to-service communication.",
+      "interviewQA": [
+        {
+          "q": "What is a reverse proxy and how does it differ from a forward proxy?",
+          "a": "A reverse proxy sits in front of servers and routes client requests to the appropriate backend server. A forward proxy sits in front of clients and routes their requests to the internet. In GeoWatch, http-proxy-middleware acts as a reverse proxy — the browser talks to the gateway, which forwards to internal services."
+        },
+        {
+          "q": "How would you handle a situation where a backend service is down?",
+          "a": "Implement circuit breaker pattern to prevent cascading failures. Add health checks for each service. Use retry logic with exponential backoff for transient failures. Return appropriate HTTP status codes (503 Service Unavailable) to clients. Log failures for monitoring."
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "question": "What type of database does GeoWatch use for its primary data storage?",
+      "options": [
+        "MySQL",
+        "PostgreSQL with PostGIS extension",
+        "MongoDB",
+        "SQLite"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses Neon PostgreSQL (serverless) with the PostGIS extension for geospatial data.\nPostGIS adds support for geographic objects like POINT, POLYGON, and GEOMETRY columns.\nGiST indexes are used for efficient spatial queries on geographic regions.\nThe database has 10 tables including users, regions, satellite_images, changes, and computed_indices.\nPostgreSQL was chosen for its ACID compliance, JSONB support, and PostGIS spatial capabilities.\nKey takeaway: PostgreSQL + PostGIS is the industry standard for applications requiring both relational data and geospatial queries.",
+      "interviewTip": "Be ready to explain why PostGIS over MongoDB's geospatial indexes — ACID compliance and SQL query power are key reasons.",
+      "interviewQA": [
+        {
+          "q": "What is PostGIS and why is it needed?",
+          "a": "PostGIS is a spatial extension for PostgreSQL that adds support for geographic objects and spatial queries. It enables storing latitude/longitude coordinates, polygons, and performing operations like distance calculations, area computations, and intersection checks using SQL. Without PostGIS, PostgreSQL cannot natively handle geospatial data."
+        },
+        {
+          "q": "What is a GiST index and when would you use it?",
+          "a": "GiST (Generalized Search Tree) is a type of index in PostgreSQL optimized for complex data types like geometric shapes, full-text search, and range queries. In GeoWatch, GiST indexes are used on GEOMETRY columns to speed up spatial queries like 'find all regions within this bounding box' without scanning the entire table."
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "question": "How does GeoWatch compute NDVI (Normalized Difference Vegetation Index)?",
+      "options": [
+        "NDVI = (B11 - B08) / (B11 + B08)",
+        "NDVI = (B03 - B11) / (B03 + B11)",
+        "NDVI = (B08 - B04) / (B08 + B04)",
+        "NDVI = (B04 - B08) / (B04 + B08)"
+      ],
+      "correct": 2,
+      "explanation": "NDVI is calculated as (B08 - B04) / (B08 + B04) where B08 is Near-Infrared and B04 is Red band.\nHealthy vegetation reflects more NIR light and absorbs more Red light, producing high NDVI values.\nValues range from -1 to +1, where values above 0.5 indicate dense healthy vegetation.\nThe formula leverages the spectral characteristics of chlorophyll in plant leaves.\nGeoWatch uses Sentinel-2 satellite bands for this computation.\nKey takeaway: NDVI = (NIR - Red) / (NIR + Red) is the fundamental formula for vegetation monitoring in remote sensing.",
+      "interviewTip": "Know all three indices: NDVI (vegetation), NDWI (water), NDBI (urban) — interviewers love asking the difference.",
+      "interviewQA": [
+        {
+          "q": "What is the formula for NDWI and what does it measure?",
+          "a": "NDWI = (B03 - B08) / (B03 + B08), where B03 is Green band and B08 is Near-Infrared. It measures water content in vegetation and surface water bodies. High NDWI values indicate water bodies or well-watered vegetation."
+        },
+        {
+          "q": "Why use Sentinel-2 for these indices?",
+          "a": "Sentinel-2 provides 13 spectral bands at 10m resolution with a 5-day revisit time, all free via Copernicus. Its band combination (Red, Green, NIR, SWIR) is specifically designed for vegetation, water, and land cover analysis. The free data access and high temporal resolution make it ideal for monitoring applications."
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "question": "What is the purpose of CuPy in the GeoWatch processing service?",
+      "options": [
+        "GPU-accelerated numerical computation using CUDA",
+        "Database connection pooling",
+        "File system management",
+        "HTTP request handling"
+      ],
+      "correct": 0,
+      "explanation": "CuPy is a NumPy-compatible library that accelerates array computations on NVIDIA GPUs using CUDA.\nGeoWatch uses CuPy to compute spectral indices (NDVI, NDWI, NDBI) on GPU for faster processing.\nThe project uses NVIDIA RTX 2050 (4GB VRAM) with CUDA 12.4.1.\nCuPy provides automatic fallback to CPU when GPU is unavailable.\nThe processing service has a Docker container with NVIDIA GPU device driver reservation.\nKey takeaway: CuPy allows Python code written for NumPy to run on GPUs with minimal changes, providing significant speedup for large satellite image arrays.",
+      "interviewTip": "Explain the CPU fallback mechanism — it shows you understand graceful degradation in distributed systems.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between CuPy and NumPy?",
+          "a": "NumPy performs computations on CPU, while CuPy performs the same operations on GPU using CUDA. CuPy has an API nearly identical to NumPy, so code can switch between them with minimal changes. CuPy is significantly faster for large arrays due to GPU parallelism but requires CUDA-compatible hardware."
+        },
+        {
+          "q": "How does the 4GB VRAM constraint affect the processing pipeline?",
+          "a": "Sentinel-2 images at full resolution (10980x10980 pixels) consume significant GPU memory. GeoWatch processes tiles or downsampled versions to fit within 4GB. The system also uses zstd compression for computed indices stored in PostgreSQL, reducing memory pressure."
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "question": "How does GeoWatch implement user authentication?",
+      "options": [
+        "API key authentication",
+        "OAuth2 with Google only",
+        "JWT tokens with bcrypt password hashing",
+        "Session-based authentication with cookies"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses JWT (JSON Web Tokens) for authentication with 24-hour token expiry.\nPasswords are hashed using bcryptjs with 10 salt rounds before storage.\nJWT tokens are generated on login and stored in browser localStorage.\nThe Express gateway middleware validates the Bearer token on all protected routes.\nRBAC (Role-Based Access Control) is implemented via authorize(...roles) middleware.\nKey takeaway: JWT + bcrypt is a secure, stateless authentication pattern ideal for microservices since tokens are self-contained and don't require session storage.",
+      "interviewTip": "Be ready to explain why localStorage over httpOnly cookies — and the security tradeoffs involved.",
+      "interviewQA": [
+        {
+          "q": "What are the security risks of storing JWT in localStorage?",
+          "a": "localStorage is vulnerable to XSS (Cross-Site Scripting) attacks — any malicious script can read the token. HttpOnly cookies are immune to XSS because JavaScript cannot access them. However, localStorage is immune to CSRF. For high-security apps, httpOnly + Secure + SameSite cookies are recommended."
+        },
+        {
+          "q": "How does bcrypt password hashing work?",
+          "a": "bcrypt uses a key derivation function based on Blowfish cipher. It automatically generates a random salt, combines it with the password, and performs multiple rounds of hashing (10 in GeoWatch). Each round doubles computation time, making brute-force attacks computationally expensive."
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "question": "What is the role of Leaflet in the GeoWatch frontend?",
+      "options": [
+        "Chart generation",
+        "Interactive map rendering with ImageOverlay layers",
+        "State management",
+        "Form validation"
+      ],
+      "correct": 1,
+      "explanation": "Leaflet is an open-source JavaScript library for interactive maps, used via react-leaflet in GeoWatch.\nIt renders satellite imagery overlays (NDVI, NDWI, NDBI) as ImageOverlay layers on the map.\nEach layer can be independently toggled on/off by the user.\nThe map supports multiple base layers: Dark, Satellite, and Terrain.\nAdditional features include fullscreen mode and live coordinate display.\nKey takeaway: Leaflet is lightweight (~40KB) and ideal for web mapping — it supports TileLayer for base maps and ImageOverlay for computed data visualization.",
+      "interviewTip": "Be ready to explain the difference between TileLayer (pre-tiled map tiles) and ImageOverlay (single image placed on coordinates).",
+      "interviewQA": [
+        {
+          "q": "What is the difference between TileLayer and ImageOverlay in Leaflet?",
+          "a": "TileLayer loads map data as small square tiles on-demand as the user pans/zooms — efficient for large maps. ImageOverlay places a single image on the map at specified geographic bounds — used for computed data like NDVI layers. GeoWatch uses TileLayer for base maps and ImageOverlay for spectral index visualizations."
+        },
+        {
+          "q": "Why use react-leaflet instead of vanilla Leaflet?",
+          "a": "react-leaflet provides React component wrappers around Leaflet, enabling declarative map configuration. It manages Leaflet lifecycle (creation, updates, destruction) within React's component model, preventing memory leaks. State changes automatically sync with the map."
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "question": "What is the purpose of tmpfs mounts in GeoWatch's Docker configuration?",
+      "options": [
+        "Network configuration",
+        "Persistent data storage across restarts",
+        "RAM-only scratch space for temporary processing",
+        "Volume mounting for database files"
+      ],
+      "correct": 2,
+      "explanation": "tmpfs mounts create RAM-only filesystems that are wiped when containers stop.\nGeoWatch uses tmpfs for temporary satellite downloads, intermediate processing files, and cache.\nEach service has dedicated tmpfs allocation: satellite (2GB), processing (4GB), change (2GB).\nThis ensures fast I/O for large satellite image processing without SSD wear.\nNo persistent local volumes are used — all important data goes to PostgreSQL or Google Drive.\nKey takeaway: tmpfs is ideal for scratch space in containers — it's faster than disk, auto-cleans on restart, and prevents disk space leaks.",
+      "interviewTip": "Explain the tradeoff: tmpfs uses RAM (limited) but is faster and auto-cleans — vs persistent volumes (unlimited but need cleanup logic).",
+      "interviewQA": [
+        {
+          "q": "How does tmpfs differ from a Docker named volume?",
+          "a": "Docker named volumes persist data on disk and survive container restarts. tmpfs stores data in RAM and is destroyed when the container stops. tmpfs is faster (RAM vs SSD) but limited by available memory. Named volumes persist data but need explicit cleanup."
+        },
+        {
+          "q": "What happens if a tmpfs mount runs out of memory?",
+          "a": "The container will crash or the specific write operation will fail with ENOMEM (out of memory) error. GeoWatch mitigates this by allocating specific memory limits (2-4GB per service) and processing large satellite images in tiles."
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "question": "What compression algorithm does GeoWatch use for caching computed spectral indices?",
+      "options": [
+        "Zstandard (zstd)",
+        "Snappy",
+        "Gzip",
+        "LZ4"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses Zstandard (zstd) compression for caching float32 spectral index arrays in PostgreSQL.\nA 10980x10980 float32 array (~460MB raw) compresses to ~45MB (~10:1 ratio).\nCompressed arrays are stored as BYTEA columns in the computed_indices table.\nThis enables cache-first processing: if cached indices exist, serve directly without GPU or Copernicus download.\nZstd offers excellent compression ratio and speed for numerical data.\nKey takeaway: Zstandard is ideal for compressing scientific/numerical data — it achieves better ratios than Gzip at similar speeds.",
+      "interviewTip": "Be ready to explain the cache-first compute pattern: DB cache (fast path) vs GPU compute (slow path).",
+      "interviewQA": [
+        {
+          "q": "Why zstd over Gzip for this use case?",
+          "a": "Zstandard achieves better compression ratios than Gzip for structured binary data like float32 arrays, while being 2-5x faster for decompression. For a 10:1 compression ratio on satellite data, zstd decompresses in <100ms vs Gzip's ~500ms."
+        },
+        {
+          "q": "What is the cache-first compute pattern?",
+          "a": "When a user requests spectral indices, the system first checks PostgreSQL for cached results. If found, it decompresses and serves directly (<2s). If not found, it falls back to downloading from Copernicus and computing on GPU (slower, ~30-60s). The result is then cached for future requests."
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "question": "What is the purpose of the RAG service in GeoWatch?",
+      "options": [
+        "Retrieval-Augmented Generation for AI-powered environmental analysis",
+        "Managing Docker containers",
+        "Processing satellite images",
+        "Handling user authentication"
+      ],
+      "correct": 0,
+      "explanation": "RAG (Retrieval-Augmented Generation) combines document retrieval with LLM generation.\nGeoWatch's RAG service uses BM25 text search + vector similarity search via Qdrant.\nBGE-M3 embeddings (768-dim) are stored in Qdrant vector database.\nThe system retrieves relevant documents before generating AI-powered environmental reports.\nThis grounds LLM responses in actual project data, reducing hallucinations.\nKey takeaway: RAG bridges the gap between static LLM knowledge and domain-specific data by retrieving relevant context before generation.",
+      "interviewTip": "Explain why RAG over fine-tuning — RAG is cheaper, updatable without retraining, and provides source attribution.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between RAG and fine-tuning an LLM?",
+          "a": "Fine-tuning modifies model weights on domain data — expensive, requires retraining for updates. RAG retrieves relevant documents at query time and feeds them as context — cheaper, instantly updatable, and provides source attribution. GeoWatch uses RAG because satellite data changes frequently."
+        },
+        {
+          "q": "How does hybrid search (BM25 + vector) improve retrieval quality?",
+          "a": "BM25 excels at keyword matching (exact terms like 'NDVI', 'Sentinel-2'). Vector search excels at semantic similarity (understanding that 'vegetation health' relates to 'NDVI'). Combining both catches more relevant documents — keyword search for precision, semantic search for recall."
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "question": "What OAuth2 flow does GeoWatch use for Copernicus data access?",
+      "options": [
+        "Device Authorization flow",
+        "Implicit flow",
+        "Authorization Code flow",
+        "Client Credentials + Password grant"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch uses a combination of Client Credentials and Password grant for Copernicus CDSE API.\nClient Credentials handles service-to-service authentication for API searches.\nPassword grant handles user-specific downloads requiring user consent.\nAccess tokens are refreshed automatically before expiry.\nThe satellite service manages the full OAuth2 lifecycle including token refresh.\nKey takeaway: OAuth2 provides delegated authorization — the app accesses Copernicus data on behalf of the user without storing user credentials directly.",
+      "interviewTip": "Be ready to explain why different OAuth2 flows exist and when to use each — common interview question.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between OAuth2 Client Credentials and Authorization Code flow?",
+          "a": "Client Credentials is machine-to-machine — no user involvement, used for backend service authentication. Authorization Code involves user login and consent — used when accessing user-specific resources. GeoWatch uses Client Credentials for API searches and Password grant for downloads."
+        },
+        {
+          "q": "Why not store Copernicus credentials directly in the code?",
+          "a": "Storing credentials in code is a security risk — they'd be visible in version control. OAuth2 tokens are temporary (expire in hours) and can be revoked. Environment variables (.env) store credentials separately from code."
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "question": "How does GeoWatch handle long-running satellite downloads?",
+      "options": [
+        "Background job queue with polling",
+        "WebSocket streaming",
+        "Synchronous HTTP with default timeout",
+        "600-second timeout on the proxy middleware"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch configures http-proxy-middleware with a 600-second (10-minute) timeout for satellite downloads.\nSentinel-2 ZIP files can be 500MB-1GB, requiring extended download time.\nThe gateway maintains the connection throughout the download process.\nProgress is tracked in PostgreSQL with status fields (pending, downloading, completed).\nFailed downloads can be retried without re-searching.\nKey takeaway: When proxying to services with long-running operations, increase proxy timeout to prevent premature connection closure.",
+      "interviewTip": "Be ready to discuss alternative approaches: background jobs, streaming, resumable downloads.",
+      "interviewQA": [
+        {
+          "q": "What alternatives exist for handling long-running HTTP requests?",
+          "a": "Options include: 1) Increased proxy timeout (GeoWatch approach), 2) Background job queue with polling, 3) WebSockets for real-time progress updates, 4) Server-Sent Events (SSE) for one-way streaming."
+        },
+        {
+          "q": "How would you implement resumable downloads?",
+          "a": "Use HTTP Range headers to request specific byte ranges. Store download progress in the database with byte offset. On retry, request remaining bytes starting from the last offset. Libraries like httpx support streaming with byte ranges."
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "question": "What is the purpose of the computed_indices table in GeoWatch's database?",
+      "options": [
+        "Storing Docker container configurations",
+        "Storing user credentials",
+        "Caching zstd-compressed float32 spectral index arrays",
+        "Logging API requests"
+      ],
+      "correct": 2,
+      "explanation": "The computed_indices table stores zstd-compressed BYTEA columns for cached spectral indices.\nWhen NDVI/NDWI/NDBI are computed, the float32 arrays are compressed and stored.\nSubsequent requests check this table first (cache hit) before computing on GPU.\nA 10980x10980 array (~460MB raw) compresses to ~45MB (~10:1 ratio).\nThe table includes image_id and index_type as composite key.\nKey takeaway: Caching computed results in the database with compression enables fast repeat access while minimizing storage costs.",
+      "interviewTip": "Explain the tradeoff: storage cost (45MB per cached index) vs compute cost (GPU time + Copernicus bandwidth).",
+      "interviewQA": [
+        {
+          "q": "Why use PostgreSQL BYTEA for storing compressed arrays instead of a file system?",
+          "a": "BYTEA storage in PostgreSQL provides ACID transactions, automatic backups, and easy querying. Files on disk would require manual backup, concurrent access control, and separate cleanup logic."
+        },
+        {
+          "q": "How does the cache invalidation work?",
+          "a": "GeoWatch uses a simple cache-aside pattern: if a computed index exists for an image_id + index_type combination, serve it directly. Cache invalidation happens implicitly when new satellite images are processed (new image_id)."
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "question": "How does GeoWatch handle concurrent access to shared resources?",
+      "options": [
+        "File-based locking",
+        "Database transactions with optimistic locking",
+        "Global mutex lock",
+        "No concurrency control"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses PostgreSQL database transactions for concurrent access control.\nOptimistic locking checks for conflicts at commit time using version columns.\nFor satellite downloads, status fields prevent duplicate processing of the same image.\nThe API Gateway's rate limiting (100 req/min) prevents request flooding.\nDocker tmpfs provides isolated scratch space per container.\nKey takeaway: Database transactions with optimistic locking allow high concurrency without blocking — conflicts are detected and resolved at commit time.",
+      "interviewTip": "Explain optimistic vs pessimistic locking — optimistic is better for read-heavy workloads like GeoWatch.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between optimistic and pessimistic locking?",
+          "a": "Pessimistic locking acquires a lock before reading/writing, blocking other transactions — safe but reduces concurrency. Optimistic locking allows concurrent reads/writes, checking for conflicts only at commit time — higher concurrency but may require retries on conflict."
+        },
+        {
+          "q": "How does PostgreSQL handle deadlocks?",
+          "a": "PostgreSQL detects deadlocks automatically using a wait-for graph. When a deadlock is detected, it rolls back one transaction (the victim) and returns an error to the client. The application should catch this error and retry the transaction."
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "question": "What is the purpose of the image_bounds table in GeoWatch?",
+      "options": [
+        "API rate limiting counters",
+        "User session management",
+        "Storing geographic bounding boxes for computed indices overlays",
+        "Storing image file sizes"
+      ],
+      "correct": 2,
+      "explanation": "The image_bounds table stores the geographic coordinates (lat/lng bounds) for each computed index overlay.\nLeaflet needs these bounds to correctly position ImageOverlay on the map.\nEach entry links an image_id with its computed index type to geographic coordinates.\nThe bounds are in format: [[south, west], [north, east]].\nThis enables the frontend to display NDVI/NDWI/NDBI layers at correct positions.\nKey takeaway: Geographic metadata must be stored alongside computed data to enable proper visualization on interactive maps.",
+      "interviewTip": "Explain the connection: backend computes indices -> stores bounds -> frontend uses bounds for Leaflet ImageOverlay positioning.",
+      "interviewQA": [
+        {
+          "q": "How does Leaflet ImageOverlay use geographic bounds?",
+          "a": "ImageOverlay takes an image URL and a LatLngBounds object defining where to place it on the map. The bounds specify southwest and northeast corners. Leaflet stretches the image to fit these coordinates."
+        },
+        {
+          "q": "What coordinate system does GeoWatch use?",
+          "a": "GeoWatch uses WGS84 (EPSG:4326) — the standard GPS coordinate system with latitude/longitude. Sentinel-2 data comes in UTM projection which is converted to WGS84 for web display."
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "question": "How does GeoWatch implement role-based access control (RBAC)?",
+      "options": [
+        "Frontend-only role checks",
+        "Database-level row security",
+        "Backend middleware with role validation on protected routes",
+        "Third-party identity provider"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch implements RBAC via Express middleware that validates JWT tokens and user roles.\nThe authorize(...roles) middleware checks req.user.role against allowed roles.\nRoles include Admin and User with different permission levels.\nProtected routes require valid JWT with appropriate role.\nFrontend hides UI elements but backend enforces actual access control.\nKey takeaway: Always enforce access control on the backend — frontend role checks are UX only, never for security.",
+      "interviewTip": "Emphasize: frontend role checks are UX convenience, backend enforcement is security.",
+      "interviewQA": [
+        {
+          "q": "Why is frontend-only role checking insufficient for security?",
+          "a": "Frontend code runs in the user's browser and can be modified via DevTools. A malicious user can bypass frontend checks, call APIs directly with tools like Postman. Backend middleware validates tokens and roles on every request — this is the security boundary."
+        },
+        {
+          "q": "How would you implement RBAC with multiple permissions per role?",
+          "a": "Use a permissions table mapping roles to specific actions (e.g., 'admin:read', 'admin:write', 'user:read'). Middleware checks if the user's role has the required permission for the endpoint."
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "question": "What is the purpose of the weather_records table in GeoWatch?",
+      "options": [
+        "Storing Docker environment variables",
+        "Storing historical weather data for change detection context",
+        "Logging application errors",
+        "Storing user timezone preferences"
+      ],
+      "correct": 1,
+      "explanation": "The weather_records table stores historical weather data from Open-Meteo API.\nThis data provides context for change detection analysis.\nFor example, vegetation loss might be due to drought (weather context) rather than human activity.\nThe change-service fetches weather data for each image's location and timestamp.\nWeather context helps adjust change severity scores.\nKey takeaway: External contextual data (weather) improves analysis quality — change detection alone can't explain WHY changes occurred.",
+      "interviewTip": "Explain how weather context improves change detection accuracy — this shows domain understanding.",
+      "interviewQA": [
+        {
+          "q": "How does weather data improve change detection accuracy?",
+          "a": "Without weather context, the system might flag drought-induced vegetation loss as 'human-caused deforestation'. By correlating NDVI drops with rainfall data, the system can classify changes as weather-related (natural) vs human-caused."
+        },
+        {
+          "q": "Why use Open-Meteo instead of commercial weather APIs?",
+          "a": "Open-Meteo is free, requires no API key, and provides historical weather data going back decades. Commercial APIs charge for historical data. For a free-tier project like GeoWatch, Open-Meteo provides sufficient data quality without cost."
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "question": "What is the purpose of the report-service in GeoWatch?",
+      "options": [
+        "AI-powered environmental report generation using LLM",
+        "Generating PDF invoices",
+        "Docker container health reports",
+        "Database backup reports"
+      ],
+      "correct": 0,
+      "explanation": "The report-service uses LLM (Qwen3 1.5B via Ollama) to generate environmental reports.\nIt takes change detection results, weather data, and satellite imagery as input.\nJinja2 templates structure the report with sections, charts, and analysis.\nThe service runs locally on the developer's laptop with ~2GB VRAM.\nReports are generated as Markdown and can be converted to PDF.\nKey takeaway: LLM-powered report generation automates analysis — combining domain data with AI for actionable environmental insights.",
+      "interviewTip": "Explain the local LLM choice — Ollama + small models avoid API costs while providing sufficient quality.",
+      "interviewQA": [
+        {
+          "q": "Why use a small local LLM (1.5B) instead of GPT-4?",
+          "a": "Cost — GPT-4 charges per token. Local LLMs are free after initial setup. Privacy — environmental data stays on-device. Latency — no API round-trip. Quality tradeoff: 1.5B models are sufficient for structured reports with templates."
+        },
+        {
+          "q": "How does Jinja2 templating improve LLM output quality?",
+          "a": "Templates provide a structured format — sections, headings, required fields. This constrains the LLM's output to follow a consistent report structure. Templates also inject factual data that the LLM organizes into narrative."
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "question": "What is the purpose of the cleanup_status and freed_bytes fields in GeoWatch?",
+      "options": [
+        "Tracking user login history",
+        "Tracking Google Drive ZIP file cleanup lifecycle",
+        "Docker image build status",
+        "Database migration status"
+      ],
+      "correct": 1,
+      "explanation": "These JSONB fields track the lifecycle of ZIP file cleanup from Google Drive.\nAfter satellite images are processed, the original ZIPs are deleted from Drive to save space.\ncleanup_status tracks: pending -> cleaning -> completed/failed.\nfreed_bytes records how much space was reclaimed.\ncleanup_at stores the timestamp of cleanup.\nAn audit trail ensures no data loss and enables retry on failure.\nKey takeaway: Lifecycle tracking with JSONB metadata enables state machine patterns for multi-step workflows.",
+      "interviewTip": "Explain the state machine pattern: pending -> cleaning -> completed/failed.",
+      "interviewQA": [
+        {
+          "q": "Why use JSONB for lifecycle metadata instead of separate columns?",
+          "a": "JSONB allows flexible schema — new fields can be added without ALTER TABLE. For lifecycle tracking, different operations may need different metadata. JSONB accommodates this flexibility while still being queryable."
+        },
+        {
+          "q": "How would you implement retry logic for failed cleanup?",
+          "a": "Query for records with cleanup_status = 'failed'. Implement exponential backoff retry. Limit max retries (e.g., 3). Log each attempt. On success, update status to 'completed'. On final failure, alert for manual intervention."
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "question": "What is the purpose of the regions table in GeoWatch?",
+      "options": [
+        "Storing user-defined geographic monitoring regions with PostGIS polygons",
+        "API rate limit tracking",
+        "Storing country names",
+        "Docker network configuration"
+      ],
+      "correct": 0,
+      "explanation": "The regions table stores user-defined geographic areas of interest for monitoring.\nEach region has a name, description, and GEOMETRY column (PostGIS polygon).\nGiST indexes enable efficient spatial queries like 'find regions containing this point'.\nRegions are linked to satellite images and change detection results.\nUsers can define custom regions for targeted environmental monitoring.\nKey takeaway: PostGIS GEOMETRY columns with GiST indexes enable efficient spatial queries — essential for geographic information systems.",
+      "interviewTip": "Explain how PostGIS spatial queries work — this demonstrates database and geospatial knowledge.",
+      "interviewQA": [
+        {
+          "q": "How does PostGIS perform spatial queries efficiently?",
+          "a": "PostGIS uses GiST indexes that partition space into overlapping bounding boxes. Queries like 'ST_Contains(polygon, point)' first use the index to find candidate rows, then verify with exact geometry calculations."
+        },
+        {
+          "q": "What is the difference between GEOMETRY and GEOGRAPHY in PostGIS?",
+          "a": "GEOMETRY uses a flat coordinate plane (Euclidean) — fast but ignores Earth's curvature. GEOGRAPHY uses spherical coordinates — accurate for large areas but slower. GeoWatch uses GEOMETRY with WGS84 since regions are typically small."
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "question": "How does GeoWatch handle GPU memory constraints on the RTX 2050 (4GB VRAM)?",
+      "options": [
+        "Automatic CPU fallback when GPU memory is insufficient",
+        "Uses external GPU cloud services",
+        "Processes only low-resolution images",
+        "Disables GPU entirely"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch implements automatic CPU fallback when CuPy operations fail due to GPU memory limits.\nThe 4GB VRAM of RTX 2050 is insufficient for full-resolution Sentinel-2 processing.\nThe system attempts GPU processing first, catches memory errors, and falls back to NumPy CPU.\nThis ensures processing completes regardless of GPU availability.\nThe processing-service Docker container has NVIDIA GPU device driver reservation.\nKey takeaway: Graceful degradation with automatic fallback ensures system reliability.",
+      "interviewTip": "This is a great example of resilience engineering — explain how the fallback works without user intervention.",
+      "interviewQA": [
+        {
+          "q": "How would you implement GPU memory monitoring?",
+          "a": "Use CuPy's cupy.get_default_memory_pool() to track allocated memory. Monitor with nvidia-smi. Set memory thresholds to trigger tile-based processing. Log memory usage for capacity planning."
+        },
+        {
+          "q": "What are alternatives to automatic CPU fallback?",
+          "a": "Options: 1) Queue system — delay GPU processing until memory available. 2) Memory pooling — pre-allocate and reuse GPU memory. 3) Tile processing — split images into GPU-sized chunks. 4) Cloud GPU — offload to cloud."
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "question": "What is the purpose of the satellite_images table in GeoWatch?",
+      "options": [
+        "User profile pictures",
+        "Storing processed NDVI values",
+        "Storing Copernicus product metadata and download status",
+        "Storing raw satellite image pixels"
+      ],
+      "correct": 2,
+      "explanation": "The satellite_images table stores metadata about Sentinel-2 products from Copernicus.\nFields include product name, acquisition date, cloud cover, and download URL.\nJSONB fields track the full lifecycle: storage, Drive upload, cleanup status.\nThe actual image data is stored on Google Drive — this table just tracks metadata.\nStatus fields (pending, downloading, completed, failed) enable workflow management.\nKey takeaway: Separate metadata from data — store pointers in the database and large files in object storage.",
+      "interviewTip": "Explain the metadata-vs-data separation pattern — this is fundamental to scalable architecture.",
+      "interviewQA": [
+        {
+          "q": "Why not store satellite images directly in PostgreSQL?",
+          "a": "PostgreSQL is optimized for structured data, not binary blobs. Sentinel-2 ZIPs are 500MB-1GB — storing them would bloat backups, slow queries, and exceed practical limits. Object storage (Google Drive, S3) is designed for large files."
+        },
+        {
+          "q": "How does the lifecycle tracking work?",
+          "a": "JSONB metadata fields track state transitions: 'storage' (copied to Drive), 'drive_id' (Google Drive file ID), 'cleanup_status' (pending/cleaning/completed). Each transition is recorded with timestamps for auditing."
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "question": "How does the GeoWatch frontend manage global state?",
+      "options": [
+        "React Context API with AuthContext, ThemeContext, RegionContext",
+        "Zustand",
+        "MobX observable",
+        "Redux store"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses React Context API for global state management.\nThree contexts handle different concerns: AuthContext (user/auth), ThemeContext (dark/light), RegionContext (geographic regions).\nContext providers wrap the app at the root level.\nComponents consume context via useContext hook.\nNo external state management library is needed for this complexity level.\nKey takeaway: React Context is sufficient for moderate state complexity — avoid adding Redux unless you need middleware, devtools, or complex state logic.",
+      "interviewTip": "Be ready to explain when Context is enough vs when you need Redux.",
+      "interviewQA": [
+        {
+          "q": "When should you use Redux instead of React Context?",
+          "a": "Use Redux when: 1) Complex state logic (reducers, middleware). 2) Frequent updates causing Context re-render issues. 3) Need for devtools/time-travel debugging. 4) Multiple components updating shared state frequently."
+        },
+        {
+          "q": "What is the performance issue with React Context?",
+          "a": "When a Context value changes, ALL components consuming that Context re-render, even if they only use a subset. Solutions: split contexts by update frequency, use useMemo/useCallback for stable references, or switch to Redux with selective subscriptions."
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "question": "What is the purpose of the Express middleware stack in GeoWatch?",
+      "options": [
+        "Only handles CORS",
+        "Processes satellite images",
+        "Manages database connections",
+        "Handles security, logging, rate limiting, and request parsing"
+      ],
+      "correct": 3,
+      "explanation": "The Express gateway uses a comprehensive middleware stack.\nHelmet adds security headers (X-Frame-Options, CSP, etc.).\nMorgan logs HTTP requests for debugging.\nexpress-rate-limit prevents abuse (100 req/min on /api/).\nCORS handles cross-origin requests from the Vercel frontend.\nBody parsers handle JSON and URL-encoded data.\nKey takeaway: Middleware is Express's power — each concern is a separate, composable middleware function.",
+      "interviewTip": "Explain the middleware execution order — it matters! Security middleware should run first.",
+      "interviewQA": [
+        {
+          "q": "Why is middleware execution order important?",
+          "a": "Middleware runs in the order it's registered. Security middleware (Helmet, rate limiting) should run before body parsing and routes. Auth middleware should run before protected routes. Wrong order can bypass security."
+        },
+        {
+          "q": "What is the difference between app.use() and app.get() in Express?",
+          "a": "app.use() registers middleware that runs for ALL HTTP methods. app.get() registers a handler that only runs for GET requests. In GeoWatch, middleware uses app.use(), while route handlers use app.get(), app.post(), etc."
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "question": "How does GeoWatch handle database migrations?",
+      "options": [
+        "ORM auto-migration",
+        "Database dumps and restores",
+        "Manual ALTER TABLE statements",
+        "Versioned SQL migration files (001_initial_schema.sql, etc.)"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch uses versioned SQL migration files in the database/migrations/ directory.\nFiles are numbered sequentially: 001_initial_schema.sql through 005_fix_spectral_indices.sql.\nEach migration is idempotent and can be run safely multiple times.\nMigrations create tables, add indexes, and alter schemas.\nSeed data is loaded from seed.sql for initial setup.\nKey takeaway: Versioned SQL migrations provide reproducible, trackable schema changes — essential for team development.",
+      "interviewTip": "Explain why versioned migrations over ORM auto-migration — control, visibility, and reversibility.",
+      "interviewQA": [
+        {
+          "q": "What are the advantages of SQL migrations over ORM auto-migration?",
+          "a": "SQL migrations provide: 1) Explicit control over schema changes. 2) Version history in git. 3) Ability to optimize indexes manually. 4) No surprises from ORM-generated DDL. 5) Easier rollback."
+        },
+        {
+          "q": "How would you handle a failed migration in production?",
+          "a": "1) Stop application traffic. 2) Check migration logs for the specific error. 3) If partial completion, manually fix the schema. 4) If safe, retry the migration. 5) Always test migrations on staging first."
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "question": "What is the purpose of the alerts table in GeoWatch?",
+      "options": [
+        "Storing user notifications for high-severity environmental changes",
+        "Database connection alerts",
+        "Docker container health alerts",
+        "API rate limit violations"
+      ],
+      "correct": 0,
+      "explanation": "The alerts table stores user notifications for detected environmental changes.\nWhen HIGH or CRITICAL severity changes are detected (vegetation loss, water body change, urban expansion), alerts are auto-generated.\nAlerts include severity level, change type, affected region, and timestamp.\nThe dashboard displays real-time alert notifications.\nUsers can acknowledge or dismiss alerts.\nKey takeaway: Auto-generated alerts from analysis results enable proactive monitoring.",
+      "interviewTip": "Explain the alert generation flow: satellite image -> change detection -> severity scoring -> alert creation -> dashboard notification.",
+      "interviewQA": [
+        {
+          "q": "How does the system determine when to create an alert?",
+          "a": "Alerts are created only for HIGH or CRITICAL severity changes based on adaptive thresholding. Low/medium severity changes are recorded but don't trigger alerts. This prevents alert fatigue."
+        },
+        {
+          "q": "How would you implement alert notification beyond the dashboard?",
+          "a": "Options: 1) Email via SendGrid. 2) SMS via Twilio. 3) Push notifications via Firebase. 4) Slack/Discord webhooks. Each requires integration and user preference settings."
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "question": "How does the GeoWatch frontend handle form validation?",
+      "options": [
+        "No validation",
+        "Custom validation functions",
+        "React Hook Form with Zod schema validation",
+        "HTML5 native validation only"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses React Hook Form for form state management and Zod for schema validation.\nReact Hook Form minimizes re-renders by using uncontrolled components.\nZod defines validation schemas (required fields, email format, password strength).\nThe @hookform/resolvers library integrates Zod with React Hook Form.\nValidation runs on submit and optionally on blur/change.\nKey takeaway: React Hook Form + Zod provides type-safe, performant form validation with minimal boilerplate.",
+      "interviewTip": "Explain why React Hook Form over controlled components — performance (fewer re-renders) and cleaner code.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between controlled and uncontrolled components?",
+          "a": "Controlled components have their value managed by React state — every keystroke updates state and re-renders. Uncontrolled components use DOM refs — React doesn't control the value. React Hook Form uses uncontrolled by default, only validating on submit."
+        },
+        {
+          "q": "Why Zod over Yup or custom validation?",
+          "a": "Zod provides TypeScript-first schema definition with full type inference. Schemas are the single source of truth for both validation and types. Zod is smaller (~14KB vs Yup's ~30KB), faster, and has better error messages."
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "question": "What is the purpose of the morgan middleware in Express?",
+      "options": [
+        "Rate limiting",
+        "CORS handling",
+        "HTTP request logging",
+        "Password hashing"
+      ],
+      "correct": 2,
+      "explanation": "Morgan is an HTTP request logger middleware for Express.\nIt logs method, URL, status code, response time, and user agent.\nGeoWatch uses it for debugging API requests in the gateway.\nLogs help identify slow endpoints, error patterns, and usage trends.\nIt can be configured with different formats (combined, tiny, dev).\nKey takeaway: Request logging is essential for debugging microservices.",
+      "interviewTip": "Explain the difference between Morgan (request logging) and Winston (application logging).",
+      "interviewQA": [
+        {
+          "q": "What is the difference between Morgan and Winston?",
+          "a": "Morgan logs HTTP requests (method, URL, status, time). Winston is a general-purpose logger supporting multiple transports, log levels, and structured logging. GeoWatch uses Morgan for request logging."
+        },
+        {
+          "q": "How would you implement structured logging in microservices?",
+          "a": "Use JSON-formatted logs with correlation IDs to track requests across services. Include timestamp, service name, request ID, user ID. Ship logs to centralized systems (ELK Stack, Datadog)."
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "question": "How does GeoWatch handle large satellite image processing without running out of memory?",
+      "options": [
+        "Processes images in tiles or at reduced resolution",
+        "Uses external memory (swap)",
+        "Skips large images",
+        "Loads entire image into RAM"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch processes satellite images in tiles or at reduced resolution.\nFull Sentinel-2 images (10980x10980 pixels, 13 bands) consume ~1GB+ RAM.\nTiling splits the image into smaller chunks that fit in GPU/system memory.\nReduced resolution processing is used as fallback.\nRasterio supports efficient windowed reading of COG files.\nKey takeaway: Large image processing requires chunking strategies — process in tiles, use windowed I/O.",
+      "interviewTip": "Explain the tradeoff: full resolution (slow, accurate) vs reduced resolution (fast, approximate) vs tiling (moderate complexity, accurate).",
+      "interviewQA": [
+        {
+          "q": "What is tiling in image processing?",
+          "a": "Tiling splits a large image into smaller rectangular tiles (e.g., 1024x1024). Each tile is processed independently and results are combined. This reduces peak memory usage from O(image_size) to O(tile_size)."
+        },
+        {
+          "q": "What are Cloud Optimized GeoTIFFs (COGs)?",
+          "a": "COGs are GeoTIFF files organized with internal tiling and overviews. They allow efficient HTTP Range requests to read specific tiles without downloading the entire file. This is critical for satellite imagery."
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "question": "What is the purpose of the stats endpoint in GeoWatch?",
+      "options": [
+        "Aggregated environmental data statistics for the dashboard",
+        "Server CPU/memory statistics",
+        "Docker container statistics",
+        "Database query performance metrics"
+      ],
+      "correct": 0,
+      "explanation": "The stats endpoint returns aggregated environmental data for dashboard visualization.\nData includes: total regions monitored, images processed, changes detected, alerts generated.\nTime-series data for charts (images per week, changes per month).\nStatCard components in the frontend display key metrics.\nThe endpoint queries PostgreSQL with aggregate functions (COUNT, SUM, AVG).\nKey takeaway: Dashboard statistics transform raw data into actionable insights.",
+      "interviewTip": "Be ready to explain the SQL aggregation queries used — COUNT, GROUP BY, date functions.",
+      "interviewQA": [
+        {
+          "q": "How would you optimize slow aggregate queries?",
+          "a": "Options: 1) Add indexes on frequently grouped columns. 2) Use materialized views for pre-computed aggregates. 3) Implement query caching. 4) Use table partitioning by date."
+        },
+        {
+          "q": "What is a materialized view?",
+          "a": "A materialized view stores the result of a query physically on disk, unlike a regular view which re-runs the query each time. Use it for expensive aggregate queries that don't need real-time accuracy."
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "question": "How does the GeoWatch frontend handle theme switching (dark/light mode)?",
+      "options": [
+        "React Context (ThemeContext) with MUI theme configuration",
+        "CSS media query only",
+        "Local storage with JavaScript",
+        "Server-side rendering"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses ThemeContext to manage dark/light mode state.\nThe MUI theme configuration defines colors, typography, and spacing for both themes.\nThemeContext provides theme state and toggle function to all components.\nComponents use MUI's sx prop or styled components for theme-aware styling.\nThe selected theme persists in localStorage.\nKey takeaway: ThemeContext + MUI theme provides a consistent, maintainable theming system.",
+      "interviewTip": "Explain how MUI's theme system works with React Context — this shows understanding of both libraries.",
+      "interviewQA": [
+        {
+          "q": "How does MUI's theme system work internally?",
+          "a": "MUI's ThemeProvider uses React Context to inject theme object. Components access theme via sx prop, styled(), or useTheme() hook. Theme tokens are defined once and distributed."
+        },
+        {
+          "q": "What is the Tailwind CSS + MUI dual styling approach?",
+          "a": "GeoWatch uses both: Tailwind for utility-first CSS (layout, spacing). MUI for complex components (DataGrid, DatePicker) with theme support. Tailwind config includes custom tokens matching MUI theme."
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "question": "What is the purpose of the Recharts library in GeoWatch?",
+      "options": [
+        "Interactive map rendering",
+        "Form handling",
+        "State management",
+        "Data visualization with bar, pie, and line charts"
+      ],
+      "correct": 3,
+      "explanation": "Recharts is a React charting library used for dashboard visualizations in GeoWatch.\nIt renders bar charts (images processed per region), pie charts (change severity distribution), and line charts (temporal trends).\nRecharts is built on D3.js and React components.\nIt supports responsive design, animations, and tooltips.\nCharts are integrated into the dashboard for data-driven insights.\nKey takeaway: Recharts provides declarative React components for charts — easier than raw D3.js.",
+      "interviewTip": "Be ready to explain the difference between Recharts vs Chart.js vs D3.js.",
+      "interviewQA": [
+        {
+          "q": "What are the tradeoffs between Recharts, Chart.js, and D3.js?",
+          "a": "Recharts: React-native, declarative, good for standard charts. Chart.js: Canvas-based, performant for large datasets. D3.js: Maximum flexibility, steep learning curve. Recharts is ideal for standard dashboard charts."
+        },
+        {
+          "q": "How would you optimize chart performance for large datasets?",
+          "a": "1) Downsample data (daily aggregates instead of hourly). 2) Use canvas renderer for >1000 points. 3) Lazy-load chart data on tab switch. 4) Use Web Workers for data processing."
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "question": "How does GeoWatch handle concurrent satellite download requests?",
+      "options": [
+        "Downloads all simultaneously",
+        "Downloads are skipped",
+        "Queue-based processing with status tracking",
+        "Only one download at a time"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses a queue-based approach with status tracking in PostgreSQL.\nEach download request is recorded with status: pending -> downloading -> completed/failed.\nThe satellite-service processes downloads sequentially or with controlled concurrency.\nStatus checks prevent duplicate downloads of the same product.\nFailed downloads can be retried without re-initiating the search.\nKey takeaway: Queue-based processing with status tracking prevents duplicate work and enables retry.",
+      "interviewTip": "Explain the status state machine: pending -> downloading -> completed/failed.",
+      "interviewQA": [
+        {
+          "q": "How does the system prevent duplicate downloads?",
+          "a": "Before starting a download, the system checks if a satellite_images record exists for that product_id. If status is 'downloading' or 'completed', it skips."
+        },
+        {
+          "q": "How would you implement a job queue for downloads?",
+          "a": "Options: 1) PostgreSQL-based queue (simple, no extra infrastructure). 2) Redis Queue (fast, in-memory). 3) RabbitMQ/Kafka (robust, message-based). GeoWatch's PostgreSQL approach is sufficient for its scale."
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "question": "What is the purpose of the @emotion packages in GeoWatch?",
+      "options": [
+        "Form validation",
+        "CSS-in-JS styling engine for MUI components",
+        "Animation library",
+        "State management"
+      ],
+      "correct": 1,
+      "explanation": "@emotion (cache, react, server, styled) is the CSS-in-JS library used by MUI v6.\nMUI uses Emotion to inject CSS styles at runtime.\n@emotion/cache configures the style injection point (critical for SSR).\n@emotion/server handles server-side style extraction.\n@emotion/styled provides the styled() API for custom components.\nKey takeaway: MUI v6 requires Emotion as a peer dependency — it's the styling engine that powers MUI's sx prop.",
+      "interviewTip": "Explain why Emotion is needed — MUI doesn't include its own CSS-in-JS engine.",
+      "interviewQA": [
+        {
+          "q": "What is CSS-in-JS and why does MUI use it?",
+          "a": "CSS-in-JS generates CSS styles from JavaScript at runtime. MUI uses it for dynamic theming, scoped styles, colocation, and server-side rendering support."
+        },
+        {
+          "q": "What is the difference between Emotion and Styled Components?",
+          "a": "Both are CSS-in-JS libraries with similar APIs. Emotion is smaller (~6KB vs ~12KB), faster, and supports the css prop pattern. MUI chose Emotion for performance."
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "question": "How does GeoWatch handle authentication token expiry?",
+      "options": [
+        "Tokens never expire",
+        "Automatic token refresh using refresh tokens",
+        "Redirect to login on every request",
+        "Token is re-sent with every request regardless of expiry"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch implements automatic token refresh when access tokens expire.\nJWT tokens have 24-hour expiry stored in the payload.\nThe API client checks token expiry before requests.\nIf expired, it uses a refresh token to obtain a new access token.\nRefresh tokens have longer expiry and are stored securely.\nKey takeaway: Token refresh mechanism prevents frequent logouts while maintaining security.",
+      "interviewTip": "Explain the access token + refresh token pattern — this is a fundamental security concept.",
+      "interviewQA": [
+        {
+          "q": "Why use refresh tokens instead of long-lived access tokens?",
+          "a": "Long-lived tokens increase risk if compromised. Short-lived access tokens limit exposure. Refresh tokens can be revoked server-side if compromised."
+        },
+        {
+          "q": "How does token revocation work in stateless JWT?",
+          "a": "JWTs are stateless — they can't be invalidated once issued. Solutions: 1) Short expiry. 2) Token blacklist in Redis. 3) Refresh token rotation. 4) Database-stored token version."
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "question": "What is the purpose of the Docker multi-stage build in GeoWatch's processing-service?",
+      "options": [
+        "To separate build dependencies from runtime dependencies",
+        "To build frontend and backend together",
+        "To run multiple containers simultaneously",
+        "To enable hot reloading"
+      ],
+      "correct": 0,
+      "explanation": "Docker multi-stage builds separate the build stage from the runtime stage.\nGeoWatch's processing-service uses nvidia/cuda:12.4.1-devel (build) -> nvidia/cuda:12.4.1-runtime (runtime).\nThe build stage includes compilers, headers, and build tools (~2GB).\nThe runtime stage includes only necessary libraries (~500MB).\nThis reduces final image size and attack surface.\nKey takeaway: Multi-stage builds reduce image size by 60-80% by excluding build tools.",
+      "interviewTip": "Be ready to explain the difference between devel and runtime CUDA images.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between CUDA devel and runtime images?",
+          "a": "Devel images include compilers (nvcc), headers needed to compile CUDA code. Runtime images include only shared libraries needed to run pre-compiled CUDA code. Build in devel, copy compiled binaries to runtime."
+        },
+        {
+          "q": "How do Docker layer caching benefit multi-stage builds?",
+          "a": "Docker caches each build layer. If only the final COPY instruction changes, previous layers are reused. This speeds up rebuilds — only changed layers are rebuilt."
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "question": "How does the GeoWatch frontend handle API errors?",
+      "options": [
+        "Centralized API client with error interceptors and user-friendly messages",
+        "Shows JavaScript alert",
+        "Reloads the page",
+        "Ignores errors silently"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses a centralized API client (api.ts) with error handling.\nInterceptors catch HTTP errors globally.\nDifferent error types get appropriate messages (401 -> login expired, 503 -> service unavailable).\nToast notifications show user-friendly error messages.\nRetry logic handles transient failures.\nKey takeaway: Centralized error handling prevents repetitive error code across components.",
+      "interviewTip": "Explain the interceptor pattern — it's a powerful concept for cross-cutting concerns.",
+      "interviewQA": [
+        {
+          "q": "What is the interceptor pattern in API clients?",
+          "a": "Interceptors run before/after every request/response. Request interceptors add auth headers. Response interceptors handle errors, refresh tokens, show toasts."
+        },
+        {
+          "q": "How would you implement retry logic for failed API requests?",
+          "a": "Use exponential backoff: retry after 1s, 2s, 4s. Only retry on transient errors (5xx, network timeout), not client errors (4xx). Implement circuit breaker for repeated failures."
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "question": "What is the purpose of the Framer Motion library in GeoWatch?",
+      "options": [
+        "Declarative React animations and transitions",
+        "Map animations",
+        "Audio processing",
+        "3D rendering"
+      ],
+      "correct": 0,
+      "explanation": "Framer Motion is a React animation library used for UI transitions in GeoWatch.\nIt provides declarative animations via motion components.\nUsed for page transitions, hover effects, and loading states.\nSupports gestures (drag, tap, hover) and layout animations.\nPhysics-based spring animations for natural feel.\nKey takeaway: Framer Motion simplifies complex React animations — declarative instead of manual CSS transitions.",
+      "interviewTip": "Explain the difference between CSS transitions and Framer Motion — declarative vs imperative.",
+      "interviewQA": [
+        {
+          "q": "Why use Framer Motion over CSS transitions?",
+          "a": "CSS transitions are limited: no gesture support, no layout animations, no exit animations. Framer Motion provides: declarative API, gesture support, layout animations, variants for complex sequences."
+        },
+        {
+          "q": "How does AnimatePresence work?",
+          "a": "AnimatePresence enables exit animations — when a component unmounts, it stays in the DOM until the exit animation completes. Essential for smooth page transitions."
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "question": "How does the GeoWatch satellite-service interact with Copernicus CDSE API?",
+      "options": [
+        "REST API calls with OAuth2 authentication",
+        "FTP file transfer",
+        "WebSocket connection",
+        "Direct database connection"
+      ],
+      "correct": 0,
+      "explanation": "The satellite-service uses httpx to make REST API calls to Copernicus CDSE.\nAuthentication uses OAuth2 client credentials + password grant.\nThe service searches for Sentinel-2 products using OData v1 queries.\nDownload URLs are obtained from the API and fetched via HTTP.\nThe Zipper service handles file downloads.\nKey takeaway: REST APIs with OAuth2 are the standard for interacting with external data providers.",
+      "interviewTip": "Explain the OAuth2 flow: authenticate -> get token -> make API calls -> refresh when expired.",
+      "interviewQA": [
+        {
+          "q": "What is OData and why does Copernicus use it?",
+          "a": "OData is a REST-based standard for querying and updating data. It supports filtering, sorting, pagination, and expansion. Copernicus uses it for standardized satellite imagery metadata queries."
+        },
+        {
+          "q": "Why use httpx over requests for HTTP calls?",
+          "a": "httpx supports both synchronous and asynchronous HTTP requests. It provides HTTP/2 support, timeout configuration, and connection pooling. GeoWatch's FastAPI services are async, so httpx's async support is essential."
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "question": "What is the purpose of the clsx and tailwind-merge libraries in GeoWatch?",
+      "options": [
+        "Form validation",
+        "Animation utilities",
+        "Conditional class name construction and Tailwind class deduplication",
+        "API request building"
+      ],
+      "correct": 2,
+      "explanation": "clsx constructs conditional class names: clsx('base', isActive && 'active').\ntailwind-merge deduplicates conflicting Tailwind classes: twMerge('p-4 p-8') -> 'p-8'.\nTogether they solve the common problem of dynamic Tailwind classes.\nWithout them, classes like 'text-red-500 text-blue-500' would conflict.\nGeoWatch uses both in components for clean, maintainable styling.\nKey takeaway: clsx + tailwind-merge are essential utilities for any Tailwind CSS project.",
+      "interviewTip": "Show a concrete example of why tailwind-merge is needed.",
+      "interviewQA": [
+        {
+          "q": "Why can't you just concatenate Tailwind class strings?",
+          "a": "String concatenation can produce conflicting classes like 'bg-red-500 bg-blue-500'. tailwind-merge intelligently detects conflicts and keeps the last one."
+        },
+        {
+          "q": "What is the difference between clsx and classnames?",
+          "a": "Both are utility libraries for conditional class names. clsx is smaller (~200B vs ~1KB), faster, and supports objects/arrays. clsx is the recommended choice for new projects."
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "question": "How does the GeoWatch change-service perform temporal change detection?",
+      "options": [
+        "Uses machine learning classification",
+        "Manual comparison by users",
+        "Compares file sizes of satellite images",
+        "Pixel-level comparison of spectral indices with adaptive thresholding"
+      ],
+      "correct": 3,
+      "explanation": "The change-service performs pixel-level comparison of spectral indices between two images.\nAdaptive thresholding determines significant changes vs noise.\nPolygon extraction identifies changed areas.\nSeverity scoring classifies changes as LOW/MEDIUM/HIGH/CRITICAL.\nWeather context adjusts severity (drought-related changes have different thresholds).\nKey takeaway: Temporal change detection compares pixel values across time with adaptive thresholds.",
+      "interviewTip": "Explain the pipeline: index computation -> pixel comparison -> thresholding -> polygon extraction -> severity scoring.",
+      "interviewQA": [
+        {
+          "q": "What is adaptive thresholding and why is it used?",
+          "a": "Adaptive thresholding adjusts the change detection threshold based on image characteristics. Static thresholds fail because different regions/seasons have different baselines."
+        },
+        {
+          "q": "How does weather context improve change detection?",
+          "a": "Without weather data, a drought-induced NDVI drop looks identical to deforestation. By correlating with rainfall data, the system can classify natural vs human-caused changes."
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "question": "What is the purpose of the Google Drive integration in GeoWatch?",
+      "options": [
+        "Persistent blob storage for satellite imagery ZIP files",
+        "Frontend deployment",
+        "User authentication",
+        "Database hosting"
+      ],
+      "correct": 0,
+      "explanation": "Google Drive serves as the primary persistent blob storage for satellite imagery.\nCopernicus ZIP files are downloaded, then uploaded to Google Drive.\nDrive provides 15GB free storage — sufficient for GeoWatch's needs.\nAfter processing, ZIPs are deleted from Drive to free space.\nOAuth2 authentication handles user consent for Drive access.\nKey takeaway: Google Drive is a free, reliable alternative to S3 for personal/small projects.",
+      "interviewTip": "Explain why Drive over S3 — cost (free tier), simplicity, and existing Google ecosystem.",
+      "interviewQA": [
+        {
+          "q": "What are the limitations of using Google Drive as blob storage?",
+          "a": "Limitations: 1) 15GB free tier. 2) Rate limits on API calls. 3) No CDN caching. 4) Not designed for programmatic access. 5) Account dependency."
+        },
+        {
+          "q": "How would you migrate to AWS S3 if needed?",
+          "a": "Replace Google Drive API calls with S3 PutObject/GetObject. Update OAuth2 to IAM roles/policies. Store files with meaningful keys. Enable S3 lifecycle policies for automatic deletion."
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "question": "What is the purpose of the Qdrant vector database in GeoWatch?",
+      "options": [
+        "Logging application events",
+        "Storing 768-dimensional embeddings for RAG semantic search",
+        "Caching API responses",
+        "Storing user credentials"
+      ],
+      "correct": 1,
+      "explanation": "Qdrant stores vector embeddings for the RAG service.\nBGE-M3 model generates 768-dimensional embeddings from documents.\nQdrant enables fast approximate nearest neighbor (ANN) search.\nVector search finds semantically similar documents to user queries.\nCombined with BM25 text search for hybrid retrieval.\nKey takeaway: Vector databases enable semantic search — finding documents by meaning rather than keywords.",
+      "interviewTip": "Explain the difference between keyword search (BM25) and semantic search (vector).",
+      "interviewQA": [
+        {
+          "q": "What is the difference between exact and approximate nearest neighbor search?",
+          "a": "Exact NN checks every vector — O(n) time. Approximate NN uses indexing (HNSW, IVF) — O(log n) time, ~95% accuracy. For millions of vectors, ANN is necessary for real-time performance."
+        },
+        {
+          "q": "How does BGE-M3 generate embeddings?",
+          "a": "BGE-M3 is a multilingual embedding model that encodes text into 768-dimensional vectors. Similar texts produce similar vectors (cosine similarity ~1.0). It supports 100+ languages."
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "question": "How does the GeoWatch frontend handle responsive design?",
+      "options": [
+        "Tailwind CSS responsive utilities and MUI breakpoint system",
+        "No responsive design",
+        "Media queries only in CSS files",
+        "Separate mobile and desktop apps"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses Tailwind CSS responsive prefixes (sm:, md:, lg:, xl:).\nMUI provides breakpoint system (xs, sm, md, lg, xl) for component-level responsiveness.\nLayout adapts: sidebar collapses on mobile, map takes full width.\nComponents use responsive padding, font sizes, and grid layouts.\nKey takeaway: Tailwind + MUI provide complementary responsive systems.",
+      "interviewTip": "Explain how Tailwind breakpoints work with MUI — they share the same screen size ranges.",
+      "interviewQA": [
+        {
+          "q": "How do Tailwind responsive prefixes work?",
+          "a": "Tailwind prefixes apply styles at specific breakpoints: sm: (640px+), md: (768px+), lg: (1024px+). Without prefix, styles apply at all sizes. Prefixes are mobile-first."
+        },
+        {
+          "q": "How does the Sidebar component handle responsiveness?",
+          "a": "On desktop, sidebar is fixed width. On tablet, it's a collapsible overlay. On mobile, it's hidden with hamburger menu toggle. Map always takes available space using flexbox/grid."
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "question": "What is the purpose of the helmet middleware in Express?",
+      "options": [
+        "Request logging",
+        "Sets security-related HTTP headers",
+        "Password hashing",
+        "Rate limiting"
+      ],
+      "correct": 1,
+      "explanation": "Helmet sets various HTTP headers to improve application security.\nHeaders include: X-Content-Type-Options, X-Frame-Options, CSP, HSTS.\nX-Content-Type-Options prevents MIME sniffing attacks.\nX-Frame-Options prevents clickjacking.\nCSP restricts resource loading origins.\nKey takeaway: Helmet is essential for Express security — applies best practices via HTTP headers.",
+      "interviewTip": "Know the key security headers — interviewers often ask about X-Frame-Options or CSP.",
+      "interviewQA": [
+        {
+          "q": "What is Content Security Policy (CSP)?",
+          "a": "CSP restricts which resources can load and from where. It prevents XSS attacks by blocking inline scripts and unauthorized sources."
+        },
+        {
+          "q": "What is clickjacking?",
+          "a": "Clickjacking tricks users into clicking hidden elements by embedding a site in an iframe. X-Frame-Options: DENY prevents any framing."
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "question": "How does the GeoWatch API Gateway handle CORS?",
+      "options": [
+        "Each service handles its own CORS",
+        "cors middleware allowing requests from Vercel frontend domain",
+        "No CORS handling needed",
+        "CORS disabled for development"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses the cors npm package in the Express gateway.\nIt's configured to allow requests from the Vercel frontend domain.\nCredentials (cookies, auth headers) are allowed for authenticated requests.\nPreflight OPTIONS requests are handled automatically.\nCORS is essential because frontend and API are on different origins.\nKey takeaway: CORS prevents unauthorized cross-origin requests — configure to allow only your frontend domain.",
+      "interviewTip": "Explain what CORS is and why it exists — many developers don't understand it's a browser security feature.",
+      "interviewQA": [
+        {
+          "q": "What is CORS?",
+          "a": "CORS is a browser security feature that blocks HTTP requests from one origin to another. The Access-Control-Allow-Origin header tells the browser which origins are permitted."
+        },
+        {
+          "q": "What is a CORS preflight request?",
+          "a": "Before certain requests, the browser sends an OPTIONS request to check if the server allows the actual request. The server responds with allowed methods, headers, and origins."
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "question": "What is the purpose of the express-rate-limit middleware?",
+      "options": [
+        "Preventing API abuse by limiting requests per time window",
+        "Limiting database connections",
+        "Limiting file upload size",
+        "Limiting concurrent users"
+      ],
+      "correct": 0,
+      "explanation": "express-rate-limit prevents API abuse by limiting requests per IP per time window.\nGeoWatch sets 100 requests per minute on /api/ routes.\nAuth endpoints have stricter limits to prevent brute force attacks.\nExceeding the limit returns HTTP 429 Too Many Requests.\nRate limiting protects against DDoS, brute force, and API abuse.\nKey takeaway: Rate limiting is essential for any public API.",
+      "interviewTip": "Explain the difference between rate limiting (per-IP) and throttling (per-user/service).",
+      "interviewQA": [
+        {
+          "q": "How does rate limiting work with load balancers?",
+          "a": "If behind a load balancer, use the X-Forwarded-For header to identify the original client IP. Rate limiting must use this header, not the load balancer's IP."
+        },
+        {
+          "q": "How would you implement sliding window rate limiting?",
+          "a": "Fixed window allows burst at window boundary. Sliding window smooths this by counting requests in the last 60 seconds. Implementation: store request timestamps in Redis, count in sliding window."
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "question": "How does the processing-service generate map tiles?",
+      "options": [
+        "Uses Mapbox tile service",
+        "Downloads pre-made tiles from Copernicus",
+        "Uses Google Maps API",
+        "Generates XYZ tile pyramids from computed indices for Leaflet"
+      ],
+      "correct": 3,
+      "explanation": "The processing-service generates XYZ tile pyramids from computed spectral indices.\nTiles are 256x256 pixel images at multiple zoom levels.\nNDVI/NDWI/NDBI values are mapped to colormaps (Matplotlib).\nTiles are served as static files or cached in memory.\nLeaflet's TileLayer loads tiles on-demand as the user pans/zooms.\nKey takeaway: Tile pyramids enable efficient map rendering — only visible tiles are loaded.",
+      "interviewTip": "Explain the tile pyramid concept — zoom level 0 = 1 tile, zoom level 10 = thousands of tiles.",
+      "interviewQA": [
+        {
+          "q": "What is an XYZ tile scheme?",
+          "a": "XYZ tiles follow the standard web mapping convention: Z = zoom, X = column, Y = row. Leaflet requests tiles via URL: /tiles/{z}/{x}/{y}.png."
+        },
+        {
+          "q": "How are colormaps applied to spectral indices?",
+          "a": "NDVI values (-1 to 1) are mapped to colors using Matplotlib colormaps. Low NDVI = red, high NDVI = green. The colormap is applied during tile generation."
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "question": "What is the purpose of the date-fns and dayjs libraries?",
+      "options": [
+        "Time tracking",
+        "Date manipulation, formatting, and parsing utilities",
+        "Timezone conversion only",
+        "Calendar UI components"
+      ],
+      "correct": 1,
+      "explanation": "date-fns and dayjs are JavaScript date utility libraries.\nGeoWatch uses them for formatting dates, parsing API responses, and date calculations.\ndate-fns is modular (import only needed functions).\ndayjs is Moment.js-compatible with immutable API.\nBoth handle timezone conversions and relative time.\nKey takeaway: Utility libraries simplify JavaScript's notoriously difficult date handling.",
+      "interviewTip": "Explain why two date libraries — date-fns for functions, dayjs for simpler API. Avoid Moment.js (deprecated).",
+      "interviewQA": [
+        {
+          "q": "Why not use native JavaScript Date?",
+          "a": "Native Date has issues: inconsistent parsing, mutable, limited formatting, no timezone support. date-fns/dayjs provide immutable operations, consistent parsing, and rich formatting."
+        },
+        {
+          "q": "What is the difference between date-fns and dayjs?",
+          "a": "date-fns: functional approach, modular imports. dayjs: object-oriented, Moment.js-compatible. Both are excellent. dayjs is simpler, date-fns is more powerful."
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "question": "How does the report-service handle template rendering?",
+      "options": [
+        "Jinja2 templates with dynamic data injection",
+        "String concatenation",
+        "HTML templates with placeholders",
+        "JSON response only"
+      ],
+      "correct": 0,
+      "explanation": "The report-service uses Jinja2 (Python template engine) for report generation.\nTemplates define report structure with variables, loops, and conditionals.\nDynamic data (NDVI values, dates, coordinates) is injected into templates.\nTemplates ensure consistent report formatting.\nReports can be rendered as Markdown or converted to PDF.\nKey takeaway: Templates separate presentation from data — structure defined once, data injected dynamically.",
+      "interviewTip": "Explain Jinja2 syntax — {{ variable }}, {% for %}, {% if %}.",
+      "interviewQA": [
+        {
+          "q": "What is Jinja2 and how does it differ from string formatting?",
+          "a": "Jinja2 is a template engine that separates template structure from data. Unlike f-strings, it supports loops, conditionals, filters, and template inheritance."
+        },
+        {
+          "q": "How would you generate PDF reports from Jinja2?",
+          "a": "Render to HTML, then use WeasyPrint/WKHTMLtoPDF to convert. Or use ReportLab for direct PDF generation. GeoWatch renders to Markdown first, then converts."
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "question": "How does the frontend handle map layer toggling?",
+      "options": [
+        "Uses Leaflet's built-in layer control",
+        "Each layer is a separate page",
+        "Custom React state with independent NDVI/NDWI/NDBI layer visibility",
+        "Layers are always all visible"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch manages map layer visibility via React state in the MapView component.\nEach layer has independent boolean state.\nToggle switches update state, which adds/removes Leaflet ImageOverlay.\nLayers are stacked with configurable opacity.\nBase map layers (Dark, Satellite, Terrain) are also toggleable.\nKey takeaway: Decoupling layer state from Leaflet via React state enables clean layer management.",
+      "interviewTip": "Explain the connection: React state -> Leaflet overlay -> DOM update.",
+      "interviewQA": [
+        {
+          "q": "How does react-leaflet sync React state with Leaflet?",
+          "a": "react-leaflet uses React refs to access Leaflet instances. When state changes, it calls Leaflet methods (map.addLayer/removeLayer). This bridge allows React's declarative model to control Leaflet's imperative API."
+        },
+        {
+          "q": "How would you implement layer opacity control?",
+          "a": "Add a slider for each layer. On change, update state with new opacity. Leaflet's ImageOverlay supports setOpacity() method."
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "question": "What is the purpose of PostgreSQL JSONB data type in GeoWatch?",
+      "options": [
+        "Storing binary files",
+        "Storing JavaScript code",
+        "Database configuration",
+        "Flexible schema for metadata fields like storage status and cleanup lifecycle"
+      ],
+      "correct": 3,
+      "explanation": "JSONB stores structured JSON data in PostgreSQL with indexing support.\nGeoWatch uses JSONB for flexible metadata: storage details, cleanup status, weather context.\nJSONB supports operators: -> (key access), @> (containment), ? (key existence).\nGiST/GIN indexes enable efficient JSONB queries.\nNo ALTER TABLE needed when adding new metadata fields.\nKey takeaway: JSONB provides schema flexibility within a relational database.",
+      "interviewTip": "Explain JSONB vs JSON in PostgreSQL — JSONB is binary, indexable, and faster.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between JSON and JSONB?",
+          "a": "JSON stores exact text (re-parsed on each access). JSONB stores binary (decompressed once, faster for queries). JSONB supports indexing, JSON doesn't. Always use JSONB unless you need exact text preservation."
+        },
+        {
+          "q": "When should you use JSONB instead of separate columns?",
+          "a": "Use JSONB when: schema varies per record, fields are added frequently, data is semi-structured. Use columns when all records have same fields, need foreign keys, or query performance on specific fields is critical."
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "question": "How does the processing-service handle colormap generation?",
+      "options": [
+        "Matplotlib colormap library for scientific visualization",
+        "Manual RGB values",
+        "CSS color gradients",
+        "Uses hardcoded color arrays"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses Matplotlib's colormap system for spectral index visualization.\nNDVI uses RdYlGn (Red-Yellow-Green) colormap.\nNDWI uses Bluered (Blue-Red) colormap.\nNDBI uses RdBu (Red-Blue) colormap.\nMatplotlib provides perceptually uniform colormaps for scientific data.\nKey takeaway: Scientific colormaps ensure accurate visual representation.",
+      "interviewTip": "Explain why RdYlGn for NDVI — it intuitively maps vegetation health.",
+      "interviewQA": [
+        {
+          "q": "Why avoid rainbow colormaps?",
+          "a": "Rainbow colormaps create perceptual false boundaries and aren't perceptually uniform. Matplotlib's colormaps are designed for accurate data representation."
+        },
+        {
+          "q": "How does Matplotlib map values to colors?",
+          "a": "Colormaps define a function: normalized value (0-1) -> RGB color. NDVI values (-1 to 1) are normalized, then the colormap interpolates between defined colors."
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "question": "How does GeoWatch handle environment-specific configuration?",
+      "options": [
+        "dotenv (.env) files for each service with environment variables",
+        "Command-line arguments only",
+        "Configuration files in version control",
+        "Hardcoded values in source code"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses dotenv (.env) files for environment-specific configuration.\nEach service has its own .env file (not committed to git).\nVariables include: database URLs, API keys, service ports, OAuth credentials.\nDocker Compose passes .env variables to containers.\nKey takeaway: Environment variables separate configuration from code — never commit secrets.",
+      "interviewTip": "Emphasize: .env files are in .gitignore — secrets must never be committed.",
+      "interviewQA": [
+        {
+          "q": "Why use environment variables instead of config files?",
+          "a": "Environment variables are not committed to git, easy to change per deployment, supported by Docker/CI-CD/cloud platforms, and no file parsing needed."
+        },
+        {
+          "q": "How would you manage secrets in production?",
+          "a": "Options: 1) Docker secrets. 2) Cloud secret managers (AWS Secrets Manager). 3) Kubernetes secrets. 4) Environment variables from CI/CD pipeline. Never store in code or version control."
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "question": "What is the purpose of SciPy and scikit-image in GeoWatch?",
+      "options": [
+        "Scientific computing and image analysis for change detection",
+        "Database optimization",
+        "Web scraping",
+        "Machine learning model training"
+      ],
+      "correct": 0,
+      "explanation": "SciPy provides scientific computing functions for the change-service.\nscikit-image provides image analysis algorithms.\nUsed for image filtering, morphological operations, connected component analysis.\nChange detection uses scipy.ndimage for labeled region analysis.\nscikit-image extracts polygons from changed regions.\nKey takeaway: SciPy/scikit-image are essential for scientific image processing.",
+      "interviewTip": "Explain specific functions: scipy.ndimage.label(), skimage.measure.find_contours().",
+      "interviewQA": [
+        {
+          "q": "What is connected component analysis?",
+          "a": "Connected component analysis labels contiguous regions in a binary image. Each changed pixel cluster gets a unique label, identifying individual change areas."
+        },
+        {
+          "q": "How does polygon extraction work?",
+          "a": "Binary change mask -> contour detection -> polygon simplification -> coordinate transformation (pixel to lat/lng). GeoWatch uses Shapely for polygon operations."
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "question": "How is the Python backend structured in GeoWatch?",
+      "options": [
+        "Modular FastAPI applications with routers, models, and services",
+        "Flask blueprints",
+        "Django apps",
+        "Single monolithic Python file per service"
+      ],
+      "correct": 0,
+      "explanation": "Each GeoWatch FastAPI service follows a modular structure.\nRouters define API endpoints.\nPydantic models define request/response schemas.\nService functions contain business logic.\nDatabase operations are in separate modules.\nKey takeaway: FastAPI's router system enables clean separation of concerns.",
+      "interviewTip": "Explain the FastAPI advantage: automatic OpenAPI docs, Pydantic validation, async support.",
+      "interviewQA": [
+        {
+          "q": "Why FastAPI over Flask or Django?",
+          "a": "FastAPI: native async support, automatic OpenAPI docs, Pydantic validation, type hints. Flask: simpler but no native async. Django: too heavyweight for microservices."
+        },
+        {
+          "q": "How does Pydantic validate API data?",
+          "a": "Pydantic models define field types and constraints. FastAPI automatically validates incoming JSON against the model. Invalid data returns HTTP 422 with detailed errors."
+        }
+      ]
+    },
+    {
+      "id": 57,
+      "question": "What is the purpose of Lucide React and react-icons?",
+      "options": [
+        "Icon libraries providing scalable vector icons",
+        "Form validation icons",
+        "Image processing",
+        "Chart rendering"
+      ],
+      "correct": 0,
+      "explanation": "Lucide React and react-icons provide SVG icon sets for the frontend.\nLucide offers modern, consistent icons.\nreact-icons provides icons from multiple sets (Material, Font Awesome, Bootstrap).\nBoth render as React components with size/color props.\nIcons improve UX by providing visual cues.\nKey takeaway: Icon libraries provide consistent, scalable SVG icons.",
+      "interviewTip": "Explain why SVG icons over icon fonts — accessibility, scalability, easier styling.",
+      "interviewQA": [
+        {
+          "q": "Why use SVG icons over icon fonts?",
+          "a": "SVG icons: scalable without quality loss, individual imports (tree-shakeable), CSS styling, accessible, no font loading overhead."
+        },
+        {
+          "q": "How do you optimize icon imports?",
+          "a": "Import only needed icons: import { Home } from 'lucide-react'. Use tree-shaking. Avoid importing entire icon sets."
+        }
+      ]
+    },
+    {
+      "id": 58,
+      "question": "How does GeoWatch handle database connection pooling?",
+      "options": [
+        "PostgreSQL connection pool via pg library with SSL",
+        "No connection pooling",
+        "File-based connections",
+        "New connection per request"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses the pg library's built-in connection pool.\nThe pool maintains reusable connections.\nConnection limits prevent overwhelming the database.\nSSL is required for Neon PostgreSQL.\nIPv4 forced DNS resolution handles Neon's IPv6 preference.\nKey takeaway: Connection pooling reduces connection overhead.",
+      "interviewTip": "Explain why connection pooling is essential — each new connection costs ~100ms.",
+      "interviewQA": [
+        {
+          "q": "How does connection pooling work?",
+          "a": "A pool maintains N open connections. Requests borrow connections (fast). When done, connections return to pool. This amortizes connection cost across many requests."
+        },
+        {
+          "q": "Why SSL for database connections?",
+          "a": "SSL adds ~10ms per connection for TLS handshake. Neon requires SSL for encrypted data in transit. Without SSL, credentials travel in plaintext — a critical security risk."
+        }
+      ]
+    },
+    {
+      "id": 59,
+      "question": "What is the purpose of the Next.js App Router?",
+      "options": [
+        "Backend API routing only",
+        "Database query routing",
+        "Docker container routing",
+        "File-based routing for pages with nested layouts"
+      ],
+      "correct": 3,
+      "explanation": "Next.js App Router provides file-based routing under the app/ directory.\nEach folder becomes a route: app/dashboard -> /dashboard.\nNested folders create nested routes.\nLayouts (layout.tsx) wrap multiple pages with shared UI.\nLoading states (loading.tsx) show during data fetching.\nError boundaries handle route-specific errors.\nKey takeaway: App Router's file-based routing eliminates manual route configuration.",
+      "interviewTip": "Explain the difference between App Router and Pages Router.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between App Router and Pages Router?",
+          "a": "Pages Router: older, uses getServerSideProps. App Router: newer, uses React Server Components, nested layouts, loading/error states. App Router is recommended for new projects."
+        },
+        {
+          "q": "What are React Server Components?",
+          "a": "Server Components run only on the server — they never ship JavaScript to the client. They can directly access databases without exposing credentials. Client Components ('use client') run in the browser for interactivity."
+        }
+      ]
+    },
+    {
+      "id": 60,
+      "question": "How does the frontend handle responsive images on the map?",
+      "options": [
+        "CSS background images",
+        "Leaflet ImageOverlay with dynamic bounds based on geographic coordinates",
+        "Image tags with srcset",
+        "All images are fixed size"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses Leaflet ImageOverlay to place computed indices on the map.\nEach overlay has geographic bounds matching the satellite image extent.\nThe overlay scales dynamically as the user zooms.\nMultiple overlays can be stacked with different opacities.\nBounds are stored in the image_bounds table.\nKey takeaway: ImageOverlay ties pixel data to geographic coordinates — image moves and scales with the map.",
+      "interviewTip": "Explain how Leaflet handles zoom levels for ImageOverlay.",
+      "interviewQA": [
+        {
+          "q": "How does Leaflet handle ImageOverlay at different zoom levels?",
+          "a": "Leaflet stretches the overlay to fit the specified LatLngBounds at all zoom levels. At low zoom, image covers large area. At high zoom, it covers small area."
+        },
+        {
+          "q": "How would you implement zoom-dependent resolution?",
+          "a": "Use TileLayer instead of ImageOverlay — pre-generate tiles at multiple zoom levels (pyramid). At each zoom level, Leaflet loads appropriate tiles."
+        }
+      ]
+    },
+    {
+      "id": 61,
+      "question": "What is the purpose of the Zod library in the frontend?",
+      "options": [
+        "Database ORM",
+        "TypeScript-first schema validation for forms and API data",
+        "State management",
+        "Animation library"
+      ],
+      "correct": 1,
+      "explanation": "Zod provides TypeScript-first schema validation in GeoWatch.\nSchemas define shape, types, and constraints for data.\nUsed with React Hook Form for form validation.\nAlso validates API responses for type safety.\nZod schemas generate TypeScript types automatically.\nKey takeaway: Zod's single schema serves triple duty — runtime validation, TypeScript types, and error messages.",
+      "interviewTip": "Show the Zod -> TypeScript type inference connection — this is Zod's killer feature.",
+      "interviewQA": [
+        {
+          "q": "How does Zod infer TypeScript types?",
+          "a": "Zod uses TypeScript's type inference: type User = z.infer<typeof userSchema>. The schema is the single source of truth for both validation and types."
+        },
+        {
+          "q": "What is the difference between Zod and Yup?",
+          "a": "Zod: TypeScript-first, smaller (~14KB), faster, better error messages. Yup: JavaScript-first, larger (~30KB). Zod is recommended for TypeScript projects."
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "question": "How does GeoWatch handle API versioning?",
+      "options": [
+        "No versioning needed",
+        "Query parameter versioning",
+        "Header-based versioning",
+        "URL path versioning (/api/v1/...)"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch uses URL path versioning with /api/ prefix.\nAll API endpoints are under /api/ path.\nSatellite service uses /satellite/ prefix.\nThis provides clear API boundaries.\nVersioning allows breaking changes without affecting existing clients.\nKey takeaway: URL path versioning is the most explicit and discoverable.",
+      "interviewTip": "Explain the three API versioning strategies and their tradeoffs.",
+      "interviewQA": [
+        {
+          "q": "What are the three common API versioning strategies?",
+          "a": "1) URL path (/api/v1/): explicit, cacheable. 2) Header (Accept: application/vnd.api.v1+json): clean URLs but harder to test. 3) Query parameter (?version=1): easy but clutters URLs."
+        },
+        {
+          "q": "When should you create a new API version?",
+          "a": "When: 1) Breaking changes (removing fields, changing types). 2) Major redesign. 3) Incompatible behavior changes. Non-breaking changes don't need versioning."
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "question": "What is the purpose of NumPy in the processing service?",
+      "options": [
+        "Database ORM",
+        "Web server framework",
+        "Frontend rendering",
+        "Efficient array operations for satellite image band math"
+      ],
+      "correct": 3,
+      "explanation": "NumPy provides efficient n-dimensional array operations for image processing.\nSatellite images are loaded as NumPy arrays (height x width x bands).\nBand math (NDVI = (B08-B04)/(B08+B04)) uses NumPy vectorized operations.\nOperations are 100x faster than Python loops.\nCuPy mirrors NumPy's API for GPU acceleration.\nKey takeaway: NumPy's vectorized operations are essential for scientific computing.",
+      "interviewTip": "Explain vectorized operations — they apply operations to entire arrays without explicit loops.",
+      "interviewQA": [
+        {
+          "q": "What are vectorized operations?",
+          "a": "Vectorized operations apply functions to entire arrays without Python loops. Example: ndvi = (nir - red) / (nir + red) operates on millions of pixels simultaneously. This is 100-1000x faster than Python loops."
+        },
+        {
+          "q": "What is the relationship between NumPy and CuPy?",
+          "a": "CuPy has an API nearly identical to NumPy but runs on GPU. Code written for NumPy can switch to CuPy with minimal changes. Operations are automatically dispatched to GPU."
+        }
+      ]
+    },
+    {
+      "id": 64,
+      "question": "How does GeoWatch handle graceful degradation?",
+      "options": [
+        "Shows error page for any failure",
+        "Ignores failures silently",
+        "Automatic fallbacks (GPU->CPU, cache->compute, mock->real)",
+        "Crashes on failure"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch implements multiple fallback mechanisms.\nGPU processing falls back to CPU via CuPy error handling.\nCache-first pattern serves cached indices when GPU/Copernicus unavailable.\nReport service uses local LLM with fallback to stub responses.\nServices continue operating even if some dependencies fail.\nKey takeaway: Graceful degradation ensures partial functionality rather than complete failure.",
+      "interviewTip": "Give concrete examples: GPU->CPU, cache->compute, real->stub.",
+      "interviewQA": [
+        {
+          "q": "What is the cache-first compute pattern?",
+          "a": "When processing is requested, first check the database cache. If cached result exists, serve it immediately. If not, fall back to expensive computation. Cache the result for future requests."
+        },
+        {
+          "q": "How would you implement circuit breaker pattern?",
+          "a": "Track consecutive failures. After N failures, open the circuit — fail fast without calling the service. After timeout, try a single request (half-open). This prevents cascading failures."
+        }
+      ]
+    },
+    {
+      "id": 65,
+      "question": "What is the purpose of Python httpx in GeoWatch?",
+      "options": [
+        "WebSocket client",
+        "Frontend HTTP client",
+        "Async HTTP client for backend service-to-service communication",
+        "Database client"
+      ],
+      "correct": 2,
+      "explanation": "httpx is an async HTTP client used in FastAPI services.\nIt supports both async and sync modes.\nUsed for calling external APIs (Copernicus, Open-Meteo, Google Drive).\nSupports HTTP/2, timeouts, and connection pooling.\nAsync mode integrates with FastAPI's event loop.\nKey takeaway: httpx is the modern Python HTTP client — requests-compatible with async support.",
+      "interviewTip": "Explain why httpx over requests — async support is critical for FastAPI performance.",
+      "interviewQA": [
+        {
+          "q": "Why is async HTTP important for FastAPI?",
+          "a": "FastAPI is async — it uses an event loop. Synchronous HTTP blocks the event loop. httpx.AsyncClient makes non-blocking calls, allowing concurrent request handling."
+        },
+        {
+          "q": "How does httpx handle connection pooling?",
+          "a": "httpx.AsyncClient maintains a pool of connections per host. Connections are reused, avoiding TCP handshake and SSL negotiation overhead."
+        }
+      ]
+    },
+    {
+      "id": 66,
+      "question": "How does the frontend handle loading states?",
+      "options": [
+        "Disables all buttons",
+        "Shows blank screen",
+        "Loading spinners and skeleton screens during data fetching",
+        "Shows error message"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch displays loading indicators during API calls.\nFramer Motion provides smooth loading animations.\nNext.js loading.tsx provides route-level loading states.\nSkeleton screens show content placeholders.\nUsers see immediate feedback that data is being fetched.\nKey takeaway: Loading states improve perceived performance.",
+      "interviewTip": "Explain skeleton screens vs spinners — skeletons provide better perceived performance.",
+      "interviewQA": [
+        {
+          "q": "What are skeleton screens?",
+          "a": "Skeleton screens show gray placeholders in the shape of content. They reduce perceived loading time because users see the layout immediately. Studies show 10-20% reduction in perceived wait time."
+        },
+        {
+          "q": "How does Next.js loading.tsx work?",
+          "a": "loading.tsx is rendered automatically when a route is loading. It replaces page content until data is ready, providing instant feedback without manual state management."
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "question": "What is the purpose of Google OAuth2 in GeoWatch?",
+      "options": [
+        "Analytics tracking",
+        "Email notifications",
+        "Authorizing Google Drive access for satellite image storage",
+        "User login only"
+      ],
+      "correct": 2,
+      "explanation": "Google OAuth2 authorizes GeoWatch to access the user's Google Drive.\nThe user consents to Drive access via Google's consent screen.\nGeoWatch receives an access token for Drive API operations.\nTokens can be refreshed without re-authentication.\nThis enables ZIP file upload/download from Google Drive.\nKey takeaway: OAuth2 provides delegated access without sharing credentials.",
+      "interviewTip": "Explain the OAuth2 consent flow: redirect -> consent -> callback with code -> exchange for token.",
+      "interviewQA": [
+        {
+          "q": "What is the OAuth2 authorization code flow?",
+          "a": "1) App redirects to Google auth URL. 2) User logs in and consents. 3) Google redirects back with code. 4) App exchanges code for tokens. 5) Access token used for API calls."
+        },
+        {
+          "q": "How should refresh tokens be stored?",
+          "a": "Store in: 1) Server-side session (most secure). 2) HttpOnly cookies. 3) Encrypted in database. Never store in localStorage (XSS vulnerable)."
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "question": "How does GeoWatch handle database backups?",
+      "options": [
+        "No backups needed",
+        "Manual daily dumps",
+        "Neon PostgreSQL automatic backups with manual export capability",
+        "Real-time replication only"
+      ],
+      "correct": 2,
+      "explanation": "Neon PostgreSQL provides automatic point-in-time recovery backups.\nNeon retains backups for 7 days on free tier.\nManual pg_dump exports are available for local backups.\nDatabase migrations in git provide schema backup.\nSeed data can recreate initial state.\nKey takeaway: Cloud databases provide automatic backups — verify retention and recovery procedures.",
+      "interviewTip": "Explain the 3-2-1 backup rule: 3 copies, 2 different media, 1 offsite.",
+      "interviewQA": [
+        {
+          "q": "What is point-in-time recovery?",
+          "a": "PITR allows restoring the database to any point in the past (within retention period). Neon keeps WAL files enabling PITR. More flexible than periodic snapshots."
+        },
+        {
+          "q": "How would you implement disaster recovery?",
+          "a": "1) Automated backups (Neon PITR). 2) Regular pg_dump exports to cloud storage. 3) Documented recovery procedures. 4) Test recovery periodically. 5) Monitor backup health."
+        }
+      ]
+    },
+    {
+      "id": 69,
+      "question": "What is the purpose of @hookform/resolvers?",
+      "options": [
+        "Resolves TypeScript types",
+        "Resolves CSS conflicts",
+        "Resolves npm dependency conflicts",
+        "Integrates Zod validation schemas with React Hook Form"
+      ],
+      "correct": 3,
+      "explanation": "@hookform/resolvers bridges Zod and React Hook Form.\nIt converts Zod schemas to React Hook Form resolver functions.\nForm validation uses Zod schemas while React Hook Form manages state.\nThe zodResolver function wraps Zod schemas for use with useForm.\nThis provides type-safe validation with minimal boilerplate.\nKey takeaway: Resolver pattern decouples validation logic from form library.",
+      "interviewTip": "Explain the resolver pattern — it allows swapping validation libraries without changing form components.",
+      "interviewQA": [
+        {
+          "q": "What is a resolver in React Hook Form?",
+          "a": "A resolver is a function that validates form data and returns { values, errors }. React Hook Form calls the resolver on submit. Resolvers decouple validation logic."
+        },
+        {
+          "q": "How would you add custom validation rules in Zod?",
+          "a": "Use .refine() or .superRefine() for custom validation. Example: z.string().refine(val => val.includes('@'), 'Must contain @')."
+        }
+      ]
+    },
+    {
+      "id": 70,
+      "question": "How does GeoWatch handle cross-service communication?",
+      "options": [
+        "Shared database only",
+        "HTTP calls via Docker internal network with service discovery",
+        "Message queues",
+        "Shared filesystem"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch services communicate via HTTP on Docker's internal network.\nService discovery uses Docker Compose service names (e.g., satellite-service:8001).\nThe API Gateway proxies external requests to services.\nServices can call each other directly.\nAll services share the same Docker bridge network.\nKey takeaway: Docker Compose service names act as DNS — services find each other by name.",
+      "interviewTip": "Explain Docker networking: bridge network enables inter-container communication via service names.",
+      "interviewQA": [
+        {
+          "q": "How does Docker Compose service discovery work?",
+          "a": "Docker Compose creates a bridge network. Each service is reachable by its service name. Docker's built-in DNS resolves names to container IPs. No configuration needed."
+        },
+        {
+          "q": "What are limitations of synchronous HTTP between services?",
+          "a": "Limitations: 1) Tight coupling. 2) Cascading failures. 3) Latency accumulation. 4) No built-in retry/queue. Solutions: circuit breakers, retry logic, async messaging."
+        }
+      ]
+    },
+    {
+      "id": 71,
+      "question": "What is the purpose of python-dotenv?",
+      "options": [
+        "Database ORM",
+        "Web scraping",
+        "Loading environment variables from .env files",
+        "Data visualization"
+      ],
+      "correct": 2,
+      "explanation": "python-dotenv loads environment variables from .env files into os.environ.\nEach FastAPI service has its own .env file with service-specific config.\nVariables include: database URLs, API keys, service ports.\n.load_dotenv() is called at service startup.\n.env files are gitignored for security.\nKey takeaway: dotenv provides clean configuration management — variables in files for dev, environment variables for production.",
+      "interviewTip": "Explain that .env files are for development only — production uses actual environment variables.",
+      "interviewQA": [
+        {
+          "q": "Why not hardcode configuration values?",
+          "a": "Hardcoding exposes secrets in version control, requires code changes for different environments, and violates 12-factor app principles."
+        },
+        {
+          "q": "How does Docker Compose pass environment variables?",
+          "a": "Options: 1) env_file directive. 2) environment section with key-value pairs. 3) Variable substitution from host. 4) Docker secrets for sensitive data."
+        }
+      ]
+    },
+    {
+      "id": 72,
+      "question": "How does the frontend optimize bundle size?",
+      "options": [
+        "Minification only",
+        "CDN hosting only",
+        "Next.js dynamic imports, tree shaking, and code splitting",
+        "No optimization needed"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses multiple bundle optimization techniques.\nNext.js automatically code-splits by route.\nDynamic imports load heavy components on-demand.\nTree shaking eliminates unused library code.\nLazy loading delays non-critical component loading.\nKey takeaway: Bundle optimization reduces initial load time — only load what's needed.",
+      "interviewTip": "Explain the three techniques: code splitting, tree shaking, lazy loading.",
+      "interviewQA": [
+        {
+          "q": "What is tree shaking?",
+          "a": "Tree shaking eliminates unused code from imports. If you import { format } from 'date-fns', tree shaking removes all other functions. Requires ES modules."
+        },
+        {
+          "q": "How does Next.js code splitting work?",
+          "a": "Next.js splits code per route. Each page gets its own JavaScript bundle. When navigating, only that page's code loads. This is automatic in App Router."
+        }
+      ]
+    },
+    {
+      "id": 73,
+      "question": "What is the purpose of rank-bm25 in GeoWatch?",
+      "options": [
+        "API response ranking",
+        "User ranking system",
+        "BM25 text retrieval algorithm for RAG document ranking",
+        "Database ranking"
+      ],
+      "correct": 2,
+      "explanation": "rank-bm25 implements the BM25 (Best Matching 25) algorithm.\nBM25 ranks documents by relevance to a query based on term frequency.\nIt's used in GeoWatch's RAG service for text-based retrieval.\nBM25 is combined with vector search for hybrid retrieval.\nDocuments are tokenized and indexed for fast retrieval.\nKey takeaway: BM25 is the industry standard for text retrieval — backbone of search engines.",
+      "interviewTip": "Explain BM25 vs TF-IDF — BM25 is a probabilistic improvement.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between BM25 and TF-IDF?",
+          "a": "TF-IDF scores by term frequency x inverse document frequency. BM25 extends TF-IDF with term frequency saturation, document length normalization, and parameter tuning."
+        },
+        {
+          "q": "How does hybrid search improve retrieval?",
+          "a": "BM25 excels at exact keyword matching. Vector search excels at semantic similarity. Combining both captures documents with exact terms AND similar meaning."
+        }
+      ]
+    },
+    {
+      "id": 74,
+      "question": "How does GeoWatch handle different environments (dev, staging, prod)?",
+      "options": [
+        "Separate codebases",
+        "Same configuration everywhere",
+        "Environment-specific .env files and Docker Compose configurations",
+        "Manual configuration per deployment"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses separate .env files per environment.\nDevelopment: local Docker Compose with Neon database.\nProduction: Oracle Cloud with production credentials.\nDocker Compose overrides adapt resource limits per environment.\nDatabase URLs, API keys, and service ports differ per environment.\nKey takeaway: Environment-specific config allows same code in different environments.",
+      "interviewTip": "Explain the 12-factor app principle: strict separation of config from code.",
+      "interviewQA": [
+        {
+          "q": "What is the 12-factor app methodology?",
+          "a": "Methodology for building scalable SaaS apps. Key principles: codebase (one repo, many deploys), config (environment variables), backing services (attached resources), processes (stateless)."
+        },
+        {
+          "q": "How would you manage Docker Compose files per environment?",
+          "a": "Use docker-compose.override.yml for development, docker-compose.prod.yml for production. Merge with: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up."
+        }
+      ]
+    },
+    {
+      "id": 75,
+      "question": "What is the purpose of Ollama in GeoWatch?",
+      "options": [
+        "Frontend state management",
+        "Running local LLM models (Qwen3 1.5B) for report generation",
+        "Database management",
+        "Docker container management"
+      ],
+      "correct": 1,
+      "explanation": "Ollama runs large language models locally on the developer's machine.\nGeoWatch uses Qwen3 1.5B (~2GB VRAM) for environmental report generation.\nOllama provides a REST API for model inference.\nNo external API costs — runs entirely locally.\nPhi-3 Mini 3.8B is available as fallback.\nKey takeaway: Ollama enables local LLM inference — no API keys, no data leaving your machine.",
+      "interviewTip": "Explain the local vs cloud LLM tradeoff: cost, privacy, latency, quality.",
+      "interviewQA": [
+        {
+          "q": "What are the advantages of local LLM inference?",
+          "a": "1) No API costs. 2) Data privacy. 3) Lower latency. 4) Works offline. 5) No rate limits. Limitations: requires resources, smaller models, lower quality for complex reasoning."
+        },
+        {
+          "q": "How does Ollama differ from running LLMs directly?",
+          "a": "Ollama provides: model management, REST API, automatic GPU detection, model quantization, conversation history. Without it, you'd handle model loading and inference manually."
+        }
+      ]
+    },
+    {
+      "id": 76,
+      "question": "How does the processing-service handle CUDA device selection?",
+      "options": [
+        "Auto-detects available GPU with cupy.cuda.Device()",
+        "Uses CPU only",
+        "Always uses GPU 0",
+        "Manual device ID configuration"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses CuPy's auto-detection for CUDA device selection.\ncupy.cuda.Device() context manager selects the available GPU.\nThe Docker container has NVIDIA GPU device driver reservation.\nIf no GPU is available, CuPy falls back to NumPy (CPU).\nThis ensures code works regardless of GPU availability.\nKey takeaway: Auto-detection with fallback ensures code runs everywhere.",
+      "interviewTip": "Show the CuPy device selection pattern: with cupy.cuda.Device(): ...",
+      "interviewQA": [
+        {
+          "q": "How does CuPy handle multiple GPUs?",
+          "a": "Use cupy.cuda.Device(gpu_id) to select specific GPU. Each GPU has its own memory pool. For multi-GPU processing, assign different tiles to different GPUs."
+        },
+        {
+          "q": "How would you monitor GPU usage?",
+          "a": "1) nvidia-smi CLI. 2) pynvml for programmatic monitoring. 3) Prometheus + nvidia_exporter. 4) cuPy memory_stats(). Set alerts for >80% utilization."
+        }
+      ]
+    },
+    {
+      "id": 77,
+      "question": "What is the purpose of Matplotlib in the processing service?",
+      "options": [
+        "Data validation",
+        "Generating colormaps for spectral index visualization",
+        "Web framework",
+        "HTTP client"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses Matplotlib's colormap system for visualization.\nMatplotlib provides perceptually uniform colormaps (RdYlGn, Blues, RdBu).\nColormaps convert numerical values to colors for tile generation.\nNo plotting is done — only colormap color lookup.\nThis ensures scientifically accurate color representation.\nKey takeaway: Matplotlib's colormaps are used beyond plotting — standard for scientific visualization.",
+      "interviewTip": "Clarify that Matplotlib is used for colormaps only, not plotting.",
+      "interviewQA": [
+        {
+          "q": "How does Matplotlib's colormap work programmatically?",
+          "a": "cm.get_cmap('RdYlGn') returns a colormap object. Colormap(value) maps 0-1 to RGB color. GeoWatch normalizes NDVI values to 0-1, then applies colormap."
+        },
+        {
+          "q": "Can you create custom colormaps?",
+          "a": "Yes: LinearSegmentedColormap.from_list('custom', ['red', 'yellow', 'green']). Useful for domain-specific visualization."
+        }
+      ]
+    },
+    {
+      "id": 78,
+      "question": "How does the frontend handle form state persistence?",
+      "options": [
+        "Redux persist",
+        "React Hook Form with controlled/uncontrolled components and optional localStorage",
+        "No persistence",
+        "URL query parameters only"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses React Hook Form for form state management.\nForms use uncontrolled components (refs) by default.\nState resets on unmount unless explicitly persisted.\nSome forms persist draft state in localStorage.\nZod validation ensures data integrity before submission.\nKey takeaway: React Hook Form manages form lifecycle — state is temporary by default.",
+      "interviewTip": "Explain controlled vs uncontrolled components tradeoff.",
+      "interviewQA": [
+        {
+          "q": "When would you persist form state in localStorage?",
+          "a": "Use cases: 1) Long forms users may leave. 2) Multi-step forms. 3) Draft forms not auto-saved. Don't persist: login forms, short forms, sensitive data."
+        },
+        {
+          "q": "How does React Hook Form optimize performance?",
+          "a": "Uses uncontrolled components (refs) instead of controlled state. Keystrokes don't trigger re-renders. Validation runs only on submit. 3-5x faster than controlled components."
+        }
+      ]
+    },
+    {
+      "id": 79,
+      "question": "What is the purpose of Next.js server actions?",
+      "options": [
+        "Client-side routing",
+        "Server-side form handling and data mutations",
+        "Image optimization",
+        "Static site generation"
+      ],
+      "correct": 1,
+      "explanation": "Next.js server actions allow form submissions directly to server components.\nThey eliminate the need for API routes for simple mutations.\nServer actions run on the server with database access.\nThey handle form data, validation, and database updates.\nClient components call server actions via form action prop.\nKey takeaway: Server actions simplify form handling — no API route boilerplate for basic CRUD.",
+      "interviewTip": "Explain server actions vs API routes — server actions for simple mutations, API routes for complex endpoints.",
+      "interviewQA": [
+        {
+          "q": "When should you use server actions vs API routes?",
+          "a": "Server actions: simple form mutations tied to components. API routes: complex logic, external consumers, need for HTTP methods/status codes, caching."
+        },
+        {
+          "q": "Are server actions secure?",
+          "a": "Server actions run on the server — they can access database, secrets, and services directly. They're protected by Next.js CSRF protection. Always validate input on the server side."
+        }
+      ]
+    },
+    {
+      "id": 80,
+      "question": "How does GeoWatch handle image format conversion for map tiles?",
+      "options": [
+        "Uses WebP exclusively",
+        "No conversion needed",
+        "Uses JPEG only",
+        "Generates PNG tiles with alpha transparency for overlay layers"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch generates PNG tiles for spectral index overlays.\nPNG supports alpha transparency, allowing base map to show through.\nNDVI/NDWI/NDBI overlays are semi-transparent.\nPNG is lossless, preserving exact color values.\nTiles are 256x256 pixels at multiple zoom levels.\nKey takeaway: PNG with alpha transparency is essential for overlay tiles — base map must remain visible.",
+      "interviewTip": "Explain why PNG over JPEG — transparency and lossless quality for scientific data.",
+      "interviewQA": [
+        {
+          "q": "Why not use JPEG for map tiles?",
+          "a": "JPEG doesn't support transparency — overlay tiles would block the base map. JPEG is lossy — would alter exact color values of spectral indices. PNG preserves transparency and exact colors."
+        },
+        {
+          "q": "How does alpha transparency work in map overlays?",
+          "a": "Alpha channel (0-255) controls opacity. Alpha 0 = fully transparent (base map shows), 255 = fully opaque. GeoWatch uses semi-transparent overlays so both the index color and base map are visible."
+        }
+      ]
+    },
+    {
+      "id": 81,
+      "question": "What is the purpose of the express proxy middleware timeout configuration?",
+      "options": [
+        "Configures retry logic",
+        "Limits concurrent connections",
+        "Prevents premature connection closure for long-running satellite downloads",
+        "Prevents memory leaks"
+      ],
+      "correct": 2,
+      "explanation": "The 600-second timeout prevents the gateway from closing connections during long downloads.\nSentinel-2 ZIP files can be 500MB-1GB, taking 5-10 minutes to download.\nDefault HTTP timeout (~30s) would kill these connections.\nThe timeout applies to the proxy connection, not the entire request.\nThis ensures downloads complete without interruption.\nKey takeaway: Always configure timeouts for long-running operations — default timeouts are too short for file downloads.",
+      "interviewTip": "Explain the difference between connection timeout and request timeout.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between connection timeout and request timeout?",
+          "a": "Connection timeout: time to establish TCP connection. Request timeout: time to receive complete response. For satellite downloads, request timeout matters — connection is fast, response is slow."
+        },
+        {
+          "q": "How would you implement progress reporting for long downloads?",
+          "a": "Use streaming responses with Content-Length header. Client tracks bytes received vs total. Alternatively, use Server-Sent Events (SSE) to push progress updates from server."
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "question": "How does GeoWatch handle database connection errors?",
+      "options": [
+        "Ignores errors and continues",
+        "Crashes the service immediately",
+        "Logs errors and restarts container",
+        "Connection pool retry with exponential backoff"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch's pg connection pool handles errors with retry logic.\nFailed connections are retried with exponential backoff.\nThe pool validates connections before use (SELECT 1).\nStale connections are automatically replaced.\nService continues operating with reduced pool capacity.\nKey takeaway: Connection pool resilience prevents temporary database issues from crashing services.",
+      "interviewTip": "Explain connection pool health checks and retry mechanisms.",
+      "interviewQA": [
+        {
+          "q": "How does connection pool health checking work?",
+          "a": "Before borrowing a connection, the pool runs a lightweight query (SELECT 1). If it fails, the connection is discarded and a new one is created. This prevents using stale/broken connections."
+        },
+        {
+          "q": "What is exponential backoff?",
+          "a": "Retry delays increase exponentially: 1s, 2s, 4s, 8s... This prevents overwhelming a recovering service with rapid retries. After max retries, fail gracefully."
+        }
+      ]
+    },
+    {
+      "id": 83,
+      "question": "What is the purpose of the Shapely library in GeoWatch?",
+      "options": [
+        "Data validation",
+        "Geometric operations and polygon generation for change detection",
+        "Image processing",
+        "HTML templating"
+      ],
+      "correct": 1,
+      "explanation": "Shapely provides geometric operations for GeoWatch's change detection.\nUsed to create, manipulate, and analyze polygons.\nChange detection extracts polygons from changed regions.\nShapely computes area, centroid, and bounding box.\nPolygons are stored as PostGIS geometries.\nKey takeaway: Shapely is the standard Python library for geometric operations on geospatial data.",
+      "interviewTip": "Explain the Shapely -> PostGIS pipeline: compute geometry in Python, store in database.",
+      "interviewQA": [
+        {
+          "q": "How does Shapely integrate with PostGIS?",
+          "a": "Shapely geometries can be converted to WKT (Well-Known Text) or WKB (Well-Known Binary) for PostgreSQL insertion. PostGIS's ST_GeomFromText() parses WKT into GEOMETRY columns."
+        },
+        {
+          "q": "What geometric operations does Shapely support?",
+          "a": "Shapely supports: intersection, union, difference, buffer, area calculation, centroid, convex hull, simplification, and more. It follows the OGC (Open Geospatial Consortium) standards."
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "question": "How does the GeoWatch frontend handle map coordinate display?",
+      "options": [
+        "Uses browser geolocation API",
+        "Shows static coordinates",
+        "Displays live cursor coordinates using Leaflet mousemove events",
+        "Shows IP address location"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch displays live coordinates as the user moves the cursor on the map.\nLeaflet's mousemove event captures cursor position.\nCoordinates are converted from pixel to lat/lng.\nDisplay updates in real-time as cursor moves.\nPrecision is shown in decimal degrees.\nKey takeaway: Real-time coordinate display provides spatial awareness — essential for geographic applications.",
+      "interviewTip": "Explain how Leaflet converts pixel coordinates to geographic coordinates.",
+      "interviewQA": [
+        {
+          "q": "How does Leaflet convert pixel to geographic coordinates?",
+          "a": "Leaflet maintains a coordinate reference system (CRS). map.containerPointToLatLng(point) converts pixel position to lat/lng using the map's current bounds and zoom level."
+        },
+        {
+          "q": "What coordinate formats does GeoWatch support?",
+          "a": "Decimal degrees (DD): 37.7749, -122.4194. Degrees-minutes-seconds (DMS): 37°46'29\"N, 122°25'10\"W. GeoWatch uses DD for display and PostGIS storage."
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "question": "What is the purpose of the color opacity feature in map layers?",
+      "options": [
+        "Makes layers invisible",
+        "Improves performance",
+        "Allows users to adjust transparency to compare multiple layers simultaneously",
+        "Changes the color scheme"
+      ],
+      "correct": 2,
+      "explanation": "Opacity control allows users to adjust layer transparency (0-100%).\nLower opacity shows the base map through the overlay.\nMultiple overlays can be compared by adjusting opacity.\nFor example, compare NDVI (vegetation) with NDBI (urban) simultaneously.\nLeaflet's setOpacity() method updates the overlay dynamically.\nKey takeaway: Opacity control is essential for multi-layer comparison in geographic visualization.",
+      "interviewTip": "Give a practical example: adjusting NDVI opacity to see underlying terrain features.",
+      "interviewQA": [
+        {
+          "q": "How would you implement opacity control in Leaflet?",
+          "a": "Add a range input (slider) for each layer. On change, call overlay.setOpacity(value / 100). Store opacity in React state. Bind slider value to state for controlled component."
+        },
+        {
+          "q": "What is the relationship between opacity and alpha channel?",
+          "a": "Opacity (0-1) is applied at the Leaflet level. Alpha channel (0-255) is embedded in PNG tiles. GeoWatch uses both: alpha for partial transparency in tiles, opacity for user-controlled transparency."
+        }
+      ]
+    },
+    {
+      "id": 86,
+      "question": "How does GeoWatch handle concurrent writes to the same database record?",
+      "options": [
+        "No concurrency control",
+        "Pessimistic locking with SELECT FOR UPDATE",
+        "Last write wins",
+        "Optimistic locking with version columns"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch uses optimistic locking for concurrent write handling.\nEach mutable record has a version column.\nBefore update, the current version is read.\nOn update, WHERE version = original_version is checked.\nIf version changed (another write occurred), update fails.\nThe application retries the read-modify-write cycle.\nKey takeaway: Optimistic locking is ideal for read-heavy systems — avoids blocking while preventing lost updates.",
+      "interviewTip": "Explain the read-modify-write cycle with version checking.",
+      "interviewQA": [
+        {
+          "q": "What happens if optimistic locking fails?",
+          "a": "The UPDATE affects 0 rows (version mismatch). The application catches this, re-reads the record with new version, and retries the update. After max retries, return error to user."
+        },
+        {
+          "q": "When would you use pessimistic locking instead?",
+          "a": "Use pessimistic locking when: 1) High write contention. 2) Long transactions. 3) Critical sections where retry is expensive. Pessimistic locking blocks other writers but reduces retry overhead."
+        }
+      ]
+    },
+    {
+      "id": 87,
+      "question": "What is the purpose of the Python Pillow library in GeoWatch?",
+      "options": [
+        "Image creation and manipulation for PNG generation",
+        "HTTP client",
+        "Data analysis",
+        "Web scraping"
+      ],
+      "correct": 0,
+      "explanation": "Pillow (PIL Fork) is used for image creation in GeoWatch.\nCreates PNG images from computed spectral index data.\nHandles image format conversion and manipulation.\nUsed alongside Matplotlib for colormap application.\nGenerates thumbnails and previews.\nKey takeaway: Pillow is the standard Python library for image manipulation — essential for generating visual outputs.",
+      "interviewTip": "Explain Pillow vs OpenCV — Pillow for creation/basic manipulation, OpenCV for advanced processing.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between Pillow and OpenCV?",
+          "a": "Pillow: image creation, format conversion, basic manipulation. OpenCV: advanced computer vision (filtering, feature detection, ML). GeoWatch uses both: Pillow for PNG generation, OpenCV for image processing."
+        },
+        {
+          "q": "How does Pillow generate PNG images?",
+          "a": "Create Image object from NumPy array: Image.fromarray(array). Apply colormap. Save as PNG: image.save('output.png'). PNG supports transparency and lossless compression."
+        }
+      ]
+    },
+    {
+      "id": 88,
+      "question": "How does GeoWatch handle the SQLite limitation for spatial data?",
+      "options": [
+        "Converts all data to GeoJSON",
+        "Uses SQLite with spatial extension",
+        "Uses file-based spatial storage",
+        "Doesn't use SQLite — uses PostgreSQL with PostGIS instead"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch doesn't use SQLite for spatial data.\nPostgreSQL with PostGIS provides native spatial support.\nSQLite's SpatiaLite extension exists but lacks features.\nPostGIS supports GiST indexes, spatial queries, and geometry types.\nNeon PostgreSQL provides serverless scaling.\nKey takeaway: For production spatial applications, PostgreSQL + PostGIS is the standard choice.",
+      "interviewTip": "Explain why PostgreSQL over SQLite for geospatial — scalability, features, and ACID compliance.",
+      "interviewQA": [
+        {
+          "q": "What is SpatiaLite and why not use it?",
+          "a": "SpatiaLite is SQLite's spatial extension. It's lightweight but lacks: concurrent access, GiST indexes (uses R-tree), advanced spatial functions, and production scalability. Fine for prototyping, not for production."
+        },
+        {
+          "q": "When would SQLite be appropriate for geospatial data?",
+          "a": "SQLite is suitable for: 1) Prototyping/MVPs. 2) Embedded applications. 3) Single-user tools. 4) Mobile apps. Not suitable for: multi-user, concurrent access, large datasets, or production systems."
+        }
+      ]
+    },
+    {
+      "id": 89,
+      "question": "What is the purpose of the Rasterio library in GeoWatch?",
+      "options": [
+        "Geospatial raster I/O for reading satellite imagery (COG, JP2)",
+        "Raster database management",
+        "Map tile generation",
+        "Vector data processing"
+      ],
+      "correct": 0,
+      "explanation": "Rasterio reads and writes geospatial raster data.\nUsed to read Sentinel-2 imagery in COG and JP2 formats.\nSupports windowed reading for memory-efficient processing.\nHandles coordinate reference system (CRS) transformations.\nReads band data into NumPy arrays for processing.\nKey takeaway: Rasterio is the standard Python library for geospatial raster I/O — essential for satellite image processing.",
+      "interviewTip": "Explain windowed reading — process large images without loading entire file into memory.",
+      "interviewQA": [
+        {
+          "q": "What is windowed reading in Rasterio?",
+          "a": "Windowed reading loads only a subset (window) of the raster: rasterio.windows.Window(col_off, row_off, width, height). This reduces memory usage from O(image_size) to O(window_size). Essential for large satellite images."
+        },
+        {
+          "q": "How does Rasterio handle CRS transformations?",
+          "a": "Rasterio can reproject raster data from one CRS to another: rasterio.warp.reproject(). For GeoWatch, UTM (Sentinel-2 native) is converted to WGS84 (web standard) during tile generation."
+        }
+      ]
+    },
+    {
+      "id": 90,
+      "question": "How does the GeoWatch frontend handle map zoom controls?",
+      "options": [
+        "Pinch-to-zoom only",
+        "Leaflet zoom controls with zoomIn/zoomOut buttons and scroll wheel",
+        "No zoom functionality",
+        "Keyboard shortcuts only"
+      ],
+      "correct": 1,
+      "explanation": "GeoWatch uses Leaflet's built-in zoom controls.\nZoom buttons (+/-) appear on the map.\nScroll wheel zoom is enabled for desktop.\nPinch-to-zoom works on mobile devices.\nZoom levels range from 0 (whole world) to 18 (street level).\nKey takeaway: Multiple zoom input methods (buttons, scroll, pinch) improve accessibility across devices.",
+      "interviewTip": "Explain Leaflet's zoom level range and what each level represents.",
+      "interviewQA": [
+        {
+          "q": "What is the relationship between zoom level and tile resolution?",
+          "a": "Each zoom level doubles the resolution: zoom 0 = 1 tile (whole world), zoom 10 = ~1 million tiles. Tile size is fixed (256x256 pixels). Higher zoom = more tiles, higher detail, more memory."
+        },
+        {
+          "q": "How would you set initial zoom level based on region bounds?",
+          "a": "Use map.fitBounds(bounds) — Leaflet calculates optimal zoom to fit the entire region in the viewport. Or compute zoom from bounds: Math.log2(360 / (bounds.north - bounds.south))."
+        }
+      ]
+    },
+    {
+      "id": 91,
+      "question": "What is the purpose of the database seed.sql file?",
+      "options": [
+        "Storing test credentials",
+        "Database backup script",
+        "Migration rollback script",
+        "Providing initial data for development setup"
+      ],
+      "correct": 3,
+      "explanation": "seed.sql provides initial data for development setup.\nContains default users, regions, and sample data.\nLoaded after migrations to populate the database.\nEnables developers to start with a working dataset.\nDifferent from migrations — seed data is optional and can vary.\nKey takeaway: Seed files provide consistent development environments — every developer starts with the same data.",
+      "interviewTip": "Explain the difference between migrations (schema) and seeds (data).",
+      "interviewQA": [
+        {
+          "q": "What is the difference between migrations and seed files?",
+          "a": "Migrations define schema (CREATE TABLE, ALTER TABLE) — required for the app to function. Seed files provide data (INSERT statements) — optional, for development/demo purposes. Migrations are version-controlled, seeds can be regenerated."
+        },
+        {
+          "q": "How would you handle seed data in production?",
+          "a": "Don't run seed files in production — they're for development. Production data comes from real usage. If initial data is needed (e.g., admin user), create a separate production seed with minimal, required data."
+        }
+      ]
+    },
+    {
+      "id": 92,
+      "question": "How does GeoWatch handle multiple base map layers?",
+      "options": [
+        "Toggle between Dark, Satellite, and Terrain base maps via TileLayer",
+        "Base maps are static images",
+        "Only uses one base map",
+        "Uses Google Maps as default"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch supports multiple base map layers.\nDark mode: CartoDB Dark Matter tiles.\nSatellite: Esri World Imagery tiles.\nTerrain: OpenTopoMap tiles.\nOnly one base map is active at a time.\nBase maps are toggled via the layer control panel.\nKey takeaway: Multiple base maps provide context options — dark for data visibility, satellite for real imagery, terrain for topography.",
+      "interviewTip": "Explain why CartoDB Dark Matter is popular for data visualization — high contrast with data overlays.",
+      "interviewQA": [
+        {
+          "q": "What is CartoDB Dark Matter?",
+          "a": "CartoDB (now CARTO) provides basemap tiles. Dark Matter is their dark-themed tileset — dark backgrounds with light labels. Popular for data visualization because colored overlays stand out against dark backgrounds."
+        },
+        {
+          "q": "How do TileLayer URLs work?",
+          "a": "TileLayer takes a URL template: https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png. Leaflet replaces {s} (subdomain), {z} (zoom), {x}, {y} (tile coordinates) to fetch each tile."
+        }
+      ]
+    },
+    {
+      "id": 93,
+      "question": "What is the purpose of the Python python-multipart library?",
+      "options": [
+        "Parsing multipart form data for file uploads",
+        "HTTP request building",
+        "String manipulation",
+        "Data serialization"
+      ],
+      "correct": 0,
+      "explanation": "python-multipart parses multipart/form-data requests.\nUsed in FastAPI for handling file uploads.\nEnables receiving files via API endpoints.\nParses form fields and file content.\nRequired for any file upload functionality.\nKey takeaway: Multipart parsing is essential for file upload APIs — FastAPI requires this library for file handling.",
+      "interviewTip": "Explain the multipart/form-data encoding — how files are transmitted in HTTP.",
+      "interviewQA": [
+        {
+          "q": "What is multipart/form-data encoding?",
+          "a": "Multipart encoding splits form data into parts, each with its own Content-Type. Files are sent as binary data with headers. The boundary delimiter separates parts. This allows mixed text and file data in a single request."
+        },
+        {
+          "q": "How does FastAPI handle file uploads?",
+          "a": "Use File() parameter: async def upload(file: UploadFile = File(...)). FastAPI reads the file into memory or streams to disk. UploadFile provides file-like interface (read, write, seek)."
+        }
+      ]
+    },
+    {
+      "id": 94,
+      "question": "How does GeoWatch handle frontend state persistence across page refreshes?",
+      "options": [
+        "Session storage only",
+        "No persistence",
+        "IndexedDB for all data",
+        "localStorage for auth tokens, theme, and user preferences"
+      ],
+      "correct": 3,
+      "explanation": "GeoWatch persists select state in localStorage.\nAuth tokens (JWT) persist across refreshes.\nTheme preference (dark/light) persists.\nSelected region and UI preferences persist.\nSensitive data is not persisted in localStorage.\nKey takeaway: Strategic localStorage usage improves UX — persist user preferences, not sensitive data.",
+      "interviewTip": "Explain what should and shouldn't be persisted — preferences yes, sensitive data no.",
+      "interviewQA": [
+        {
+          "q": "What is the difference between localStorage and sessionStorage?",
+          "a": "localStorage persists across browser sessions (until explicitly cleared). sessionStorage persists only for the current tab/session. GeoWatch uses localStorage for preferences that should survive browser restarts."
+        },
+        {
+          "q": "What are the security implications of localStorage?",
+          "a": "localStorage is accessible to any JavaScript on the page — vulnerable to XSS attacks. Never store: passwords, payment info, or sensitive tokens. Store only non-sensitive preferences. Use httpOnly cookies for sensitive data."
+        }
+      ]
+    },
+    {
+      "id": 95,
+      "question": "What is the purpose of the Matplotlib cm (colormap) module?",
+      "options": [
+        "Image color correction",
+        "Creating charts",
+        "Providing perceptually uniform color mapping for scientific data",
+        "CSS color generation"
+      ],
+      "correct": 2,
+      "explanation": "Matplotlib's cm module provides colormap objects.\ncm.get_cmap('RdYlGn') returns a colormap for NDVI.\nColormaps map normalized values (0-1) to RGB colors.\nUsed during tile generation for spectral indices.\nEnsures consistent, scientifically accurate colors.\nKey takeaway: Colormaps are mathematical functions mapping data to colors — essential for scientific visualization.",
+      "interviewTip": "Explain the colormap normalization: data range -> 0-1 -> color lookup.",
+      "interviewQA": [
+        {
+          "q": "How do you normalize data for colormap application?",
+          "a": "Normalize data to 0-1 range: normalized = (value - min) / (max - min). For NDVI: normalized = (ndvi + 1) / 2 (since NDVI ranges from -1 to 1). Then apply colormap: color = cmap(normalized)."
+        },
+        {
+          "q": "What are perceptually uniform colormaps?",
+          "a": "Perceptually uniform colormaps have equal perceived color change for equal data change. Rainbow colormaps aren't uniform — yellow appears brighter than blue. Viridis, RdYlGn, and other sequential colormaps are designed for uniformity."
+        }
+      ]
+    },
+    {
+      "id": 96,
+      "question": "How does the GeoWatch project structure its Docker Compose services?",
+      "options": [
+        "7 containers: frontend, gateway, 5 backend services + Qdrant",
+        "Uses Kubernetes instead of Docker Compose",
+        "Separate Dockerfiles per service, no orchestration",
+        "Single container for all services"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses Docker Compose to orchestrate 7 containers.\nFrontend (Next.js), Express Gateway, and 5 FastAPI services.\nQdrant vector database runs as a separate container.\nEach service has its own Dockerfile and configuration.\nServices communicate via Docker bridge network.\nKey takeaway: Docker Compose simplifies multi-service development — one command to start entire stack.",
+      "interviewTip": "Explain the docker-compose.yml structure: services, networks, volumes, tmpfs.",
+      "interviewQA": [
+        {
+          "q": "What are the key sections in docker-compose.yml?",
+          "a": "1) services: define each container (image, build, ports, environment). 2) networks: define communication networks. 3) volumes: persistent storage. 4) tmpfs: RAM-only mounts. 5) resources: memory/CPU limits."
+        },
+        {
+          "q": "How would you scale a specific service?",
+          "a": "Use docker-compose up --scale service_name=N. This creates N instances of the service. A load balancer is needed to distribute requests. For GeoWatch, the gateway would need round-robin routing."
+        }
+      ]
+    },
+    {
+      "id": 97,
+      "question": "What is the purpose of the Python httpx timeout configuration?",
+      "options": [
+        "Limits request body size",
+        "Prevents server crashes",
+        "Controls how long to wait for HTTP responses before failing",
+        "Configures retry attempts"
+      ],
+      "correct": 2,
+      "explanation": "httpx timeout configuration prevents hanging on slow/unresponsive servers.\nGeoWatch configures different timeouts for different operations.\nSatellite downloads: 600 seconds.\nAPI calls: 30 seconds.\nWithout timeout, a stalled connection would block forever.\nTimeoutError is caught and handled gracefully.\nKey takeaway: Always set timeouts for HTTP calls — never wait indefinitely for a response.",
+      "interviewTip": "Explain the different timeout types: connect, read, write, pool.",
+      "interviewQA": [
+        {
+          "q": "What are the different httpx timeout types?",
+          "a": "1) connect: time to establish TCP connection. 2) read: time to receive response. 3) write: time to send request body. 4) pool: time to wait for connection from pool. Each can be configured independently."
+        },
+        {
+          "q": "How would you handle a timeout in production?",
+          "a": "1) Log the timeout with request details. 2) Return appropriate error to client (504 Gateway Timeout). 3) Implement retry with backoff for transient timeouts. 4) Alert if timeouts exceed threshold."
+        }
+      ]
+    },
+    {
+      "id": 98,
+      "question": "How does GeoWatch handle frontend error boundaries?",
+      "options": [
+        "Ignores errors",
+        "Reloads the entire page",
+        "React error boundaries catch component crashes and display fallback UI",
+        "Shows JavaScript console error"
+      ],
+      "correct": 2,
+      "explanation": "GeoWatch uses React error boundaries for crash handling.\nError boundaries catch errors in child components.\nDisplay a fallback UI instead of crashing the entire app.\nNext.js provides error.tsx for route-level error boundaries.\nErrors are logged for debugging.\nKey takeaway: Error boundaries prevent single component failures from crashing the entire application.",
+      "interviewTip": "Explain what error boundaries can and cannot catch — they catch render errors, not event handlers.",
+      "interviewQA": [
+        {
+          "q": "What errors do React error boundaries catch?",
+          "a": "Error boundaries catch: rendering errors, lifecycle method errors, constructors errors. They DON'T catch: event handler errors (use try/catch), async errors, server-side rendering errors."
+        },
+        {
+          "q": "How would you implement error reporting?",
+          "a": "In the error boundary's componentDidCatch, send error info to logging service (Sentry, LogRocket). Include: component stack trace, error message, user context. This helps debug production issues."
+        }
+      ]
+    },
+    {
+      "id": 99,
+      "question": "What is the purpose of the Google Drive OAuth2 scope?",
+      "options": [
+        "Limited scope for Google Drive file operations only",
+        "Full Google account access",
+        "Calendar integration",
+        "Email access for notifications"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch requests minimal OAuth2 scope for Drive access.\nScope: https://www.googleapis.com/auth/drive.file\nThis allows file operations on files created by the app.\nDoes NOT grant access to user's other Drive files.\nFollows principle of least privilege.\nKey takeaway: Always request minimal OAuth2 scopes — only what the app actually needs.",
+      "interviewTip": "Explain the principle of least privilege in OAuth2 scope selection.",
+      "interviewQA": [
+        {
+          "q": "What is the principle of least privilege for OAuth2?",
+          "a": "Request only the scopes your app needs. If you only need to upload files, don't request full Drive access. This limits damage if your app is compromised. Users also see what access they're granting."
+        },
+        {
+          "q": "How do you know which OAuth2 scope to request?",
+          "a": "Check the API documentation. Google APIs list required scopes per endpoint. For Drive file operations: drive.file. For full access: drive. For reading only: drive.readonly. Start with minimal scope, add only if needed."
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "question": "How does GeoWatch ensure data consistency across microservices?",
+      "options": [
+        "Shared PostgreSQL database with careful schema design and service boundaries",
+        "Each service has its own database",
+        "No consistency requirements",
+        "Distributed transactions (2PC)"
+      ],
+      "correct": 0,
+      "explanation": "GeoWatch uses a shared PostgreSQL database across services.\nEach service owns specific tables (service boundary pattern).\nServices don't directly modify other services' tables.\nConsistency is maintained through: status fields, lifecycle tracking, and idempotent operations.\nEventual consistency is acceptable for most operations.\nKey takeaway: Shared database with service boundaries is a pragmatic approach for small-scale microservices — avoids distributed transaction complexity.",
+      "interviewTip": "Explain the tradeoffs: shared DB (simpler, less isolation) vs database-per-service (more isolation, more complexity).",
+      "interviewQA": [
+        {
+          "q": "What is the difference between shared database and database-per-service?",
+          "a": "Shared database: simpler queries, ACID transactions, but tight coupling. Database-per-service: better isolation, independent scaling, but complex queries (joins across services) and eventual consistency. GeoWatch chose shared DB for simplicity."
+        },
+        {
+          "q": "How would you migrate to database-per-service?",
+          "a": "1) Identify service boundaries. 2) Create separate databases per service. 3) Implement API calls for cross-service data. 4) Use event sourcing for consistency. 5) Gradually migrate tables. This is a major architectural change."
+        }
+      ]
+    }
+  ]
+}

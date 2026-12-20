@@ -1,17 +1,19 @@
 # GeoWatch AI - Implementation Plan
 
-## Current Status: Phase 4 Complete
+## Current Status: Phase 5++ Complete (Drive-only / RAM-only) — Phase 6 prep in progress
 
 | Phase | Status | What's Done |
 |-------|--------|-------------|
 | Phase 1: Foundation | ✅ Complete | Auth, DB schema, Express gateway, frontend shell |
 | Phase 2: Core UI + API Wiring | ✅ Complete | All 5 pages wired to real API, toast system, map polygons |
-| Phase 3: Real Satellite Data | ✅ Complete | Copernicus CDSE API, Sentinel-2 search/download, Google Drive OAuth2 upload, PostgreSQL metadata |
-| Phase 4: Image Processing | ✅ Complete | NDVI/NDWI/NDBI computation, rasterio, tile generation, Google Drive upload |
-| Phase 5: Change Detection + Weather | ✅ Complete | Temporal comparison, severity scoring, Open-Meteo weather data |
-| Phase 6: RAG + Reports | ❌ Not Started | Embeddings, vector store, LLM reports |
-| Phase 7: AI Agent System | ❌ Not Started | Planner/Retriever/Reporter agents |
-| Phase 8: Deployment | ❌ Not Started | Oracle Cloud, Vercel, production config |
+| Phase 3: Real Satellite Data | ✅ Complete | Copernicus CDSE API, Sentinel-2 search/download, Google Drive OAuth2 upload, PostgreSQL metadata, **UPSERT preserves workflow state** |
+| Phase 4: Image Processing | ✅ Complete | NDVI/NDWI/NDBI computation, rasterio, tile generation, Google Drive upload, **cache fast paths** |
+| Phase 5: Change Detection + Weather | ✅ Complete | Temporal comparison, severity scoring, Open-Meteo weather data, **cached index loading** |
+| Phase 5++: Hardening | ✅ Complete | Drive-only / RAM-only tmpfs scratch / cleanup audit trail / multi-layer stitched view / per-row metadata drawer / `process/state` + `process/full_png` endpoints |
+| Phase 6 prep: Full-PNG streaming + State endpoint | ✅ Complete | `GET /process/full_png/{image_id}/{index_name}` (Streams colormap PNG from cached arrays) + `GET /process/state/{image_id}` (Fast state lookup for row rendering) |
+| Phase 6: RAG + Reports | 🔲 Not Started | Embeddings, vector store, LLM reports (Qdrant + Ollama foundation present) |
+| Phase 7: AI Agent System | 🔲 Not Started | Planner/Retriever/Reporter agents |
+| Phase 8: Deployment | 🔲 Not Started | Oracle Cloud, Vercel, production config |
 
 ---
 
@@ -317,7 +319,119 @@ Weather adjustments:
 
 ---
 
-## Phase 6: RAG + Report Generation
+## Phase 5++: Drive-only / RAM-only / Cache-first Hardening (COMPLETE)
+
+### What Was Built
+- Removed named `satellite_storage` Docker volume — replaced with three RAM-only `tmpfs` mounts (`2 GB` satellite / `4 GB` processing / `2 GB` change) under `/tmp`.
+- Drive-only mode enforced: ZIPs uploaded to Google Drive and then **immediately deleted after a successful 3-index compute**, freeing Drive quota. The deletion writes JSONB audit markers on the `satellite_images.metadata` row so the workflow stays reproducible.
+- `mark_zip_cleaned_up(image_id, freed_bytes)` runs the SQL `UPDATE satellite_images SET metadata = (metadata - 'drive_id') || jsonb_build_object('cleanup_status','deleted',…)` and returns the updated row. Idempotent.
+- `store_satellite_image` UPSERT now SELECT-then-conditional-merges existing metadata so re-fetching the same region+date **does not wipe** the workflow state (`storage`, `drive_id`, `cleanup_status`, `cleanup_at`, `freed_bytes`). Verified end-to-end: `storage='google_drive'`, `cleanup_status='deleted'`, `drive_id`, and a `https://drive.google.com/…` URL all survive `/satellite/fetch`.
+- `DriveUploader.delete_file(file_id)` + `TileUploader.delete_file_by_id(file_id)` return `{deleted, file_id, already_gone, verified_name}` and quarantine OAuth tokens on `invalid_grant`.
+- Standalone `google_drive_reauth.py` CLI for refreshing tokens (paste consent URL, paste token, done — no in-container webserver).
+- New `POST /satellite/cleanup/{image_id}` for manual Drive cleanup + audit.
+- New `GET /process/state/{image_id}` for fast workflow-state lookup (3 lightweight SQL queries, no rasterio, no Drive — ~50 ms).
+- New `GET /process/full_png/{image_id}/{index_name}` that streams a full-resolution colormap PNG straight from the cached float32 array in `computed_indices`. Optional `FULL_PNG_DOWNSAMPLE` env (default 1, full-res).
+- Frontend `ImageProcessState` + `processing.state(imageId)` API method.
+- Row state machine: `computed ⟶ View (⚡ Analyzed)`, `downloaded ⟶ Process (cyan)`, `!downloaded ⟶ Download (emerald)`.
+- Eye-icon metadata drawer on every satellite image row (always visible because every row is in the DB) — shows source / resolution / bands / product / storage / drive_id / cleanup status / computed count.
+- Multi-layer `ImageOverlay` rendering: NDVI + NDWI + NDBI stack simultaneously on the Leaflet map after clicking View; sidebar toggles multi-select.
+
+### Key Files Created/Modified
+```
+docker-compose.yml                                          -- tmpfs mounts, removed satellite_storage named volume
+.env / .env.example                                         -- DRIVE_STORAGE_MODE, DELETE_COPERNICUS_ZIP_AFTER_PROCESS,
+                                                               KEEP_COPERNICUS_ZIP, PURGE_LOCAL_ZIP_AFTER_CACHE,
+                                                               ENABLE_CACHE_FAST_PATHS, LOCAL_STORAGE_PATH=/tmp/*,
+                                                               TILE_OUTPUT_PATH=/tmp/*
+services/satellite-service/app/core/database.py            -- store_satellite_image preserves workflow state
+services/satellite-service/app/core/storage.py             -- DriveUploader.delete_file, get_file_size, OAuth quarantine
+services/satellite-service/app/routes/satellite.py          -- /cleanup/{id}, /drive/reauth/*, scratch on /tmp
+services/satellite-service/google_drive_reauth.py           -- standalone reauth CLI
+services/processing-service/app/core/database.py            -- mirror mark_zip_cleaned_up
+services/processing-service/app/core/config.py              -- DELETE_COPERNICUS_ZIP_AFTER_PROCESS, KEEP_COPERNICUS_ZIP,
+                                                               PURGE_LOCAL_ZIP_AFTER_CACHE, ENABLE_CACHE_FAST_PATHS,
+                                                               LOCAL_STORAGE_PATH, TILE_OUTPUT_PATH env knobs
+services/processing-service/app/core/storage.py             -- TileUploader.delete_file_by_id
+services/processing-service/app/routes/processing.py        -- /process/state/{id}, /process/full_png/{id}/{idx},
+                                                               _cleanup_copernicus_zip + audit stamp
+services/processing-service/app/main.py                     -- /tiles StaticFiles mount on tmpfs tile dir
+apps/frontend/src/lib/api.ts                                -- ImageProcessState + processing.state()
+apps/frontend/src/lib/utils.ts                              -- formatBytes, formatRelativeTime, formatTimestamp
+apps/frontend/src/components/MapView.tsx                    -- multi-overlay MapOverlay[] prop, OverlayLayers,
+                                                               FitBoundsOnOverlay (array)
+apps/frontend/src/app/map/page.tsx                          -- eye-icon metadata drawer, row state machine,
+                                                               multi-layer overlay rendering, "in DB" chip
+```
+
+### Smoke-test Results
+| Scenario | Result |
+|---|---|
+| Re-fetch wipes stored Drive URL? | ❌ No — Drive URL preserved |
+| Re-fetch wipes `cleanup_status`? | ❌ No — preserved |
+| Re-fetch wipes `drive_id`? | ❌ No — preserved |
+| `GET /process/state/{d569d5c3-…}` | Returns `{downloaded:true, cleanup_status:"deleted", freed_bytes:1208091380, size_bytes:1208091380}` in < 60 ms |
+| `GET /process/full_png/{d569d5c3-…}/NDVI` | Streams 128×128 colormap PNG (correct uint8 RGB) |
+| Click View on cached row | ⚡ Analyzed chip + all three overlays stack on map (~3 s; ~15 s on real 10980²) |
+| Toggle layer | Toggles overlay independently; multi-select |
+
+### Deliverables
+- [x] Drive-only storage with `cleanup_status` audit trail
+- [x] RAM-only scratch required by all 4 worker services
+- [x] Cache fast paths: `/process/indices`, `/process/tiles` skip GPU/Drive on repeat calls
+- [x] `mark_zip_cleaned_up` idempotent + survives re-fetch UPSERT
+- [x] Multi-layer rendered view (NDVI + NDWI + NDBI stacked, multi-select)
+- [x] `/process/state` + `/process/full_png` endpoints live
+
+---
+
+## Phase 6 Prep: Full-PNG Streaming & State Lookup (COMPLETE)
+
+### Step 6.0.a — `/process/full_png/` streaming endpoint
+Streams `image/png` straight from the cached float32 array in `computed_indices`:
+```
+GET /process/full_png/{image_id}/{index_name}?t={cache-bust}
+  Returns: image/png (StreamingResponse)
+
+  Flow: load_computed_index(image_id, index_name)
+     → float32.decompress (zstd → ~45 MB per array)
+     → normalize_to_01  (min/max → 0-1)
+     → gpu_colormap(arr_01)        # CPU fallback if no GPU
+     → apply_colormap(NDVI/NDWI/NDBI)
+     → Image.fromarray(rgba).save(BytesIO, "PNG", optimize=True)
+     → StreamingResponse(buf, media_type="image/png")
+```
+
+### Step 6.0.b — `/process/state/{image_id}` state endpoint
+```
+GET /process/state/{image_id}
+{
+  image_id:        "d569d5c3-…",
+  exists_in_db:    true,
+  downloaded:      true | false,         // storage=='google_drive'
+                                          // OR cleanup_status=='deleted'
+                                          // OR drive_id present
+                                          // OR download_url contains drive.google.com
+  computed:        true | false,         // computed_count >= 3
+  computed_count:  <int>,
+  last_computed_at: <iso> | null,
+  tile_storage:    null | "google_drive" | "local",
+  cleanup_status:  "deleted" | null,
+  size_bytes:      <int>,
+  freed_bytes:     <int>,
+  last_cleanup_at: <iso> | null
+}
+```
+
+### Frontend Row State Machine
+| Row State | UI button | UI chips |
+|---|---|---|
+| In DB, !downloaded, !computed | `Download` (emerald) | `in DB` |
+| In DB, downloaded, !computed | `Process` (cyan, tooltip) | `✓ Downloaded · size` |
+| In DB, computed | `View` (emerald ⚡) | `⚡ Analyzed · just now · -1.2 GB` |
+
+Every row also exposes an Eye-icon metadata drawer (clickable independent of state) — directly addresses the requirement *"if already present in the DB, should show direct view options"*.
+
+---
 
 ### Goal
 Build a RAG system that generates intelligent environmental reports using retrieved context + LLM.
@@ -829,12 +943,25 @@ GET  /api/weather/:region_id → [weather_records]
 POST /api/weather/fetch      → { fetched, stored }
 ```
 
-### Processing (Phase 4)
+### Processing (Phase 4 + 5++)
 ```
-POST /process/indices        → { indices: [{index_name, values, statistics, tile_url}] }
-POST /process/tiles          → { tiles: [{x, y, url}], total_tiles, tile_size }
-POST /process/analyze        → { processed_url, metadata }
-GET  /process/health         → { status: "healthy" }
+POST /process/indices                          → compute NDVI/NDWI/NDBI (cache fast path)
+POST /process/tiles                            → generate tiles (cache fast path)
+GET  /process/state/{image_id}                 → fast workflow-state lookup (3 SQL queries)
+GET  /process/full_png/{image_id}/{index_name} → stream full-res colormap PNG from cache
+POST /process/analyze                          → analyze image metadata + bounds
+GET  /process/health                           → { status: "healthy" }
+```
+
+### Satellite (Phase 5++)
+```
+POST /satellite/fetch                          → search + UPSERT (preserves workflow state)
+POST /satellite/download/{image_id}            → download ZIP + upload to Google Drive
+POST /satellite/cleanup/{image_id}             → delete Drive ZIP + write cleanup_status audit
+POST /satellite/drive/reauth/start             → begin OAuth flow (returns auth url)
+POST /satellite/drive/reauth/complete          → finalize Drive OAuth with consent code
+GET  /satellite/metadata/{image_id}            → read satellite_images row + JSONB metadata
+GET  /satellite/list/{region_id}               → list all images for a region
 ```
 
 ### Frontend Pages

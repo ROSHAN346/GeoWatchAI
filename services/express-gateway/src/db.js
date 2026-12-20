@@ -1,7 +1,15 @@
 const { Pool } = require("pg");
+const dns = require("dns");
+
+// Force IPv4-first DNS resolution for Neon compatibility
+dns.setDefaultResultOrder("ipv4first");
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false },
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 15000,
 });
 
 const query = async (text, params) => {
@@ -17,4 +25,4 @@ const getClient = async () => {
   return client;
 };
 
-module.exports = { pool, query, getClient };
+module.exports = { query, getClient };

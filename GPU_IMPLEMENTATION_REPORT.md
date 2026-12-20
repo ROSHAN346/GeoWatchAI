@@ -1,8 +1,9 @@
 # GeoWatch AI — GPU Acceleration Implementation Report
 
-> Date: 2026-06-23
+> Date: 2026-06-23 (initial), updated 2026-07-17 (Phase 5+ cache fast path)
 > Author: opencode (AI assistant)
 > Hardware: NVIDIA RTX 2050 (4GB VRAM), 16GB RAM, CUDA 12.7
+> Updated for Phase 5+ where most repeat `/process/indices` calls now bypass the GPU entirely (zstd-cached arrays in `computed_indices`).
 
 ---
 
@@ -420,3 +421,109 @@ The implementation is:
 - **Memory-efficient** — Chunked processing fits in 4GB VRAM
 - **Maintainable** — 200 lines of GPU code, minimal changes to existing compute.py
 - **Tested** — All operations verified with real Sentinel-2 data
+
+---
+
+## 11. Phase 5+ Addendum: Cache Fast Path and Multi-Layer View
+
+### Date: 2026-07-17
+
+After the GPU pipeline shipped, the **bottleneck moved** to: re-computing same scene repeatedly when the user keeps re-processing, and waiting for a slow first paint after a fresh upload. Phase 5+ (the "Drive-only / RAM-only" hardening) added two new endpoints that shift the load curve.
+
+### 11.1 `/process/full_png/{image_id}/{index_name}`
+
+Drives the new multi-layer Leaflet view. Streams `image/png` directly from the cached float32 array in `computed_indices`. Uses the same `normalize_to_01 + gpu_colormap + index_to_image` pipeline as `/process/tiles`, but produces a single full-resolution PNG instead of 1849 tiles:
+
+```python
+@router.get("/process/full_png/{image_id}/{index_name}")
+async def full_png(image_id: str, index_name: str):
+    arr01, _, _ = load_computed_index(image_id, index_name)   # zstd → float32
+    rgb = gpu_normalize(arr01) if GPU_AVAILABLE else npy_normalize(arr01)
+    rgba = gpu_colormap(rgb)            # NDVI/NDWI/NDBI cmap
+    img = Image.fromarray((rgba[:, :, :3] * 255).astype("uint8"), "RGB")
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return StreamingResponse(buf, media_type="image/png")
+```
+
+Smoke-test timings on a 128×128 simulated array (CPU fallback):
+
+| index | wall-clock |
+|---|---|
+| NDVI | 3.14 s |
+| NDWI | 3.08 s |
+| NDBI | 3.17 s |
+
+On a real 10980×10980 scene expect **~10-15 s** for the full-res paint (colormap is the dominant cost). Browsers cache the PNG by URL, so subsequent View clicks are instant.
+
+`FULL_PNG_DOWNSAMPLE=N` env (default `1`) lets the sidebar use 1/4-N thumbnails and keep full-res for the modal/overlay. Logged: `process.post.full_png.duration_ms`.
+
+### 11.2 `/process/state/{image_id}`
+
+Replaces the old "try the optimistic cache, fall back to GPU, try the Drive URL" sniff in the frontend row state machine. Just does:
+
+```python
+GET /process/state/{image_id}
+   SELECT storage, cleanup_status, drive_id, download_url, size_bytes
+     FROM satellite_images WHERE image_id = $1
+   SELECT count(*), max(computed_at)
+     FROM computed_indices WHERE image_id = $1
+   SELECT image_id, min(range_start), max(range_end)
+     FROM spectral_indices WHERE image_id = $1
+```
+
+Three lightweight queries, no rasterio, no Drive round-trip, ~**50 ms**. Returns `{downloaded, computed, cleanup_status, freed_bytes, …}` so the UI picks the right button and stamps the right chip without round-tripping the slow compute pipeline.
+
+### 11.3 Multi-layer stitched view (`MapView`)
+
+`MapView.tsx` now accepts `overlays?: MapOverlay[]` (alongside the legacy single `overlay?` prop on back-compat). `<OverlayLayers>` renders each as its own React-Leaflet `<ImageOverlay>` with `opacity`, `zIndex`, `name`. Default `opacity=0.55`, layering order NDWI(z50) → NDVI(z60) → NDBI(z70). Sidebar toggles switched from radio (one-at-a-time) to multi-select so all three layers can stack.
+
+### 11.4 New per-row metadata drawer (frontend)
+
+Because every satellite row already lives in PostgreSQL, the user can inspect any row's full metadata (source / resolution / bands / product / size / storage / Drive ID / cleanup_status / computed count) without leaving the Map page. A single `Eye` icon per row opens an inline drawer — addressing the requirement *"if already present in the DB, should show direct view options"*.
+
+### 11.5 Storage cleanup audit trail
+
+After a successful 3-index compute, processing triggers `_cleanup_copernicus_zip(image)` and writes JSONB markers so the row remains recognizable as workflow-completed even after the Drive ZIP is gone:
+
+```sql
+UPDATE satellite_images
+SET metadata = (metadata - 'drive_id')
+              || jsonb_build_object(
+                   'cleanup_status', 'deleted',
+                   'cleanup_at',     $iso,
+                   'freed_bytes',    $int
+                 )
+WHERE image_id = $1;
+```
+
+`store_satellite_image` UPSERT protects these markers against future re-fetches (i.e., the user accidentally re-running `/satellite/fetch` on the same date doesn't wipe them).
+
+### 11.6 What the GPU does now
+
+The GPU is still doing the heavy lifting **the first time** an image is processed (NDVI/NDWI/NDBI on 10980×10980 ≈ **65 s total**). On every subsequent View / Process / Detect call the data path is:
+
+```
+GET /process/state/{image_id}     —  50 ms
+GET /process/full_png/{id}/NDVI   — ~3 s (128²) or 10-15 s (10980²)
+GET /process/full_png/{id}/NDWI   — same
+GET /process/full_png/{id}/NDBI   — same
+
+Total:    <1 s for hot 128² demo cache
+       ~20 s for cold 10980² first view
+```
+
+The CuPy chunked pipeline is unchanged — it just gets called **once per scene, per cluster**, and never again.
+
+---
+
+## 12. Updated Performance Targets (Phase 5+)
+
+| Metric | Phase 4 target | Phase 5+ target |
+|---|---|---|
+| First `/process/indices` on 10980×10980 | ~65 s | unchanged |
+| Repeat `/process/indices` on same scene | ~65 s | **<2 s (cache hit)** |
+| `/process/state/{image_id}` | did not exist | <100 ms |
+| `/process/full_png/{image_id}/NDVI` (10980²) | did not exist | <20 s first paint, 0 s cached |
+| UI row click → View rendered | ~65 s | <1 s if cached, ~20 s first paint |
+

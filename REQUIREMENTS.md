@@ -2,8 +2,8 @@
 
 # GeoWatch AI - Project Requirements
 
-Version: 1.0
-Last Updated: 2026-06-20
+Version: 1.2
+Last Updated: 2026-07-17 (Phase 5++ Drive-only / RAM-only)
 
 ---
 
@@ -14,7 +14,7 @@ GeoWatch AI is an AI-powered geospatial monitoring platform that analyzes satell
 **Key Constraints:**
 - Zero cost infrastructure (100% free tiers)
 - Hardware: 4GB VRAM, 16GB RAM, 50GB SSD
-- Cloud-first storage (no local file storage)
+- **Cloud-first storage (Google Drive is the ONLY persistent blob store)** — RAM-only `tmpfs` scratch on all 4 worker services
 - Local AI inference (Ollama)
 
 ---
@@ -161,6 +161,17 @@ GeoWatch AI is an AI-powered geospatial monitoring platform that analyzes satell
 | NFR-PERF-004 | Report generation | <30 seconds |
 | NFR-PERF-005 | Change detection | <60 seconds |
 | NFR-PERF-006 | Satellite download | <30 seconds |
+| NFR-PERF-007 | `/process/state/{id}` lookup | <100 ms (3 lightweight SQL queries) |
+| NFR-PERF-008 | `/process/indices` cache hit | <2 s (no GPU, no GPU/Copernicus round-trip) |
+| NFR-PERF-009 | `/process/full_png/{id}/{idx}` cache hit | <20 s for 10980×10980 |
+| NFR-PERF-010 | Row workflow re-fetch (per-region list of 23 images) | <2 s via cached `/process/state` |
+
+### 3.1.a Hard rules (added in Phase 5++)
+
+- **No named Docker volume** for blob storage. Only `tmpfs` for `/tmp` (2 GB / 4 GB / 2 GB).
+- **No local fallback when Drive quota is exhausted** — surface the OAuth `invalid_grant` quarantine, present a reauth UI. Don't silently persist to a `local_storage` dir.
+- **Re-fetching the same `image_id` must NOT wipe `metadata.storage`/`drive_id`/`cleanup_status`** — these workflow markers survive UPSERT.
+- **Map sidebar layer toggles are multi-select**, not radio-select — NDVI+NWI+NDBI can render simultaneously.
 
 ### 3.2 Scalability
 
@@ -289,12 +300,16 @@ GeoWatch AI is an AI-powered geospatial monitoring platform that analyzes satell
 
 | Data | Retention | Action |
 |------|-----------|--------|
-| Raw images | 0 days | Delete after processing |
-| Processed tiles | 90 days | Archive to R2 |
+| Raw Copernicus ZIPs in /tmp tmpfs | <1 day | Auto-purged on container exit; uploaded to Drive then deleted |
+| Sentinel-2 ZIPs in Google Drive | until next compute | Deleted after a successful Process; audit trail on row |
+| Tile overview PNGs (256²) | <1 day | RAM-only `/tiles` mount; auto-regenerable from cached arrays |
+| Computed zstd float32 arrays | Indefinite | In Neon PostgreSQL `computed_indices` table |
 | Weather data | 365 days | Keep in PostgreSQL |
-| Reports | Indefinite | Keep in R2 |
+| Reports | Indefinite | (Phase 6) Generated, kept in PostgreSQL + Drive |
 | Alerts | 30 days | Archive old alerts |
-| Embeddings | Indefinite | Keep in Qdrant |
+| Embeddings | Indefinite | Keep in Qdrant (Phase 6) |
+
+> Note: Phase 5++ **removed the planned Cloudflare R2 layer** — all blobs live in **Google Drive** (15 GB free tier) or RAM-only tmpfs. R2 may return for Phase 6 reports if Drive quota fills up.
 
 ---
 
@@ -327,7 +342,11 @@ GeoWatch AI is an AI-powered geospatial monitoring platform that analyzes satell
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | /health | GET | Health check |
-| /satellite/fetch | POST | Fetch satellite data |
+| /satellite/fetch | POST | Fetch satellite data (UPSERT preserves workflow state) |
+| /satellite/download/{image_id} | POST | Download ZIP + upload to Google Drive |
+| /satellite/cleanup/{image_id} | POST | Delete Drive ZIP + write cleanup audit |
+| /satellite/drive/reauth/start | POST | Begin OAuth reauth flow |
+| /satellite/drive/reauth/complete | POST | Finalize Drive OAuth with consent code |
 | /satellite/metadata | GET | Get image metadata |
 | /satellite/list | GET | List available images |
 
@@ -337,8 +356,10 @@ GeoWatch AI is an AI-powered geospatial monitoring platform that analyzes satell
 |----------|--------|-------------|
 | /health | GET | Health check |
 | /process/analyze | POST | Process image |
-| /process/indices | POST | Generate indices |
-| /process/tiles | POST | Generate tiles |
+| /process/indices | POST | Generate indices (cache fast path) |
+| /process/tiles | POST | Generate tiles (cache fast path) |
+| /process/state/{image_id} | GET | Fast workflow-state lookup (~50 ms) |
+| /process/full_png/{image_id}/{index_name} | GET | Stream full-res colormap PNG from cached array |
 
 #### Change Service (8003)
 
