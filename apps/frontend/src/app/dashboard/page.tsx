@@ -94,9 +94,12 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    loadData();
+    const t = setTimeout(() => loadData(), 0);
     const id = setInterval(() => loadData(true), 60_000);
-    return () => clearInterval(id);
+    return () => {
+      clearTimeout(t);
+      clearInterval(id);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regions]);
 
@@ -481,7 +484,7 @@ export default function DashboardPage() {
                             sx={{
                               width: 24,
                               height: 24,
-                              bgcolor: (t) => `${severityBg(change.severity)}.main`,
+                              bgcolor: `${severityBg(change.severity)}.main`,
                               color: "common.white",
                             }}
                           >

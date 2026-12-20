@@ -29,13 +29,6 @@ import { AlertCard } from "@/components/AlertCard";
 
 type Filter = "all" | "critical" | "high" | "medium" | "low";
 
-const sevMeta = {
-  CRITICAL: { color: "error", bg: "error" },
-  HIGH: { color: "warning", bg: "warning" },
-  MEDIUM: { color: "warning", bg: "warning" },
-  LOW: { color: "info", bg: "info" },
-} as const;
-
 export default function AlertsPage() {
   return (
     <Suspense

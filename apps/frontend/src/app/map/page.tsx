@@ -39,7 +39,6 @@ import {
 } from "@mui/material";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import SatelliteAltRoundedIcon from "@mui/icons-material/SatelliteAltRounded";
-import CompareArrowsRoundedIcon from "@mui/icons-material/CompareArrowsRounded";
 import LayersRoundedIcon from "@mui/icons-material/LayersRounded";
 import PlaceRoundedIcon from "@mui/icons-material/PlaceRounded";
 import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
@@ -231,9 +230,22 @@ function MapPageContent() {
 
   // Load images automatically whenever user changes selected region
   useEffect(() => {
-    if (selectedRegionId) {
-      loadImagesForRegion(selectedRegionId);
-    }
+    if (!selectedRegionId) return;
+    let cancelled = false;
+    api.satellite
+      .list(selectedRegionId)
+      .then(async (images) => {
+        if (cancelled) return;
+        const list = images.images || [];
+        setSatelliteImages(list);
+        await refreshImageStates(list);
+      })
+      .catch(() => {
+        if (!cancelled) setSatelliteImages([]);
+      });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRegionId]);
 
@@ -254,62 +266,67 @@ function MapPageContent() {
   // Deep-link handler: ?action=... (from dashboard shortcuts)
   useEffect(() => {
     if (!incomingAction) return;
-    switch (incomingAction) {
-      case "add_region":
-        setShowCreateModal(true);
-        break;
-      case "fetch":
-        openFetchModal();
-        toast(
-          "info",
-          "Select a region and date range to search Copernicus Data Space."
-        );
-        break;
-      case "detect":
-        setShowDetectModal(true);
-        break;
-      case "view_ndvi":
-      case "view_ndwi":
-      case "view_ndbi": {
-        setActiveLayers({
-          vegetation: true,
-          water: true,
-          urban: true,
-        });
-        const labelMap: Record<string, string> = {
-          view_ndvi: "NDVI (Vegetation)",
-          view_ndwi: "NDWI (Water)",
-          view_ndbi: "NDBI (Urban)",
-        };
-        toast(
-          "info",
-          `Showing ${labelMap[incomingAction]} alongside the other layers.`
-        );
-        break;
-      }
-      case "view_change": {
-        if (!incomingChangeId) {
-          toast("warning", "Missing change id");
-          break;
-        }
-        api.changes
-          .get(incomingChangeId)
-          .then((change: any) => {
-            setDetectResult(change);
-            toast("success", `Loaded change ${change.id}`);
-          })
-          .catch((err: any) => {
-            toast(
-              "error",
-              `Could not load change ${incomingChangeId}: ${err?.message || err}`
-            );
-          });
-        break;
-      }
-    }
+    const action = incomingAction;
+    const changeId = incomingChangeId;
     if (typeof window !== "undefined") {
       window.history.replaceState({}, "", "/map");
     }
+    const timer = setTimeout(() => {
+      switch (action) {
+        case "add_region":
+          setShowCreateModal(true);
+          break;
+        case "fetch":
+          openFetchModal();
+          toast(
+            "info",
+            "Select a region and date range to search Copernicus Data Space."
+          );
+          break;
+        case "detect":
+          setShowDetectModal(true);
+          break;
+        case "view_ndvi":
+        case "view_ndwi":
+        case "view_ndbi": {
+          setActiveLayers({
+            vegetation: true,
+            water: true,
+            urban: true,
+          });
+          const labelMap: Record<string, string> = {
+            view_ndvi: "NDVI (Vegetation)",
+            view_ndwi: "NDWI (Water)",
+            view_ndbi: "NDBI (Urban)",
+          };
+          toast(
+            "info",
+            `Showing ${labelMap[action]} alongside the other layers.`
+          );
+          break;
+        }
+        case "view_change": {
+          if (!changeId) {
+            toast("warning", "Missing change id");
+            break;
+          }
+          api.changes
+            .get(changeId)
+            .then((change: any) => {
+              setDetectResult(change);
+              toast("success", `Loaded change ${change.id}`);
+            })
+            .catch((err: any) => {
+              toast(
+                "error",
+                `Could not load change ${changeId}: ${err?.message || err}`
+              );
+            });
+          break;
+        }
+      }
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incomingAction, incomingChangeId]);
 
@@ -617,15 +634,11 @@ function MapPageContent() {
     }
   };
 
-  const filteredSatelliteImages = useMemo(
-    () =>
-      satelliteImages.filter((img) => {
-        const ts = toDateMs(img.date);
-        if (ts === null) return true;
-        return ts >= timeline[0] && ts <= timeline[1];
-      }),
-    [satelliteImages, timeline]
-  );
+  const filteredSatelliteImages = satelliteImages.filter((img) => {
+    const ts = toDateMs(img.date);
+    if (ts === null) return true;
+    return ts >= timeline[0] && ts <= timeline[1];
+  });
 
   const computedCount = useMemo(
     () =>
@@ -652,6 +665,9 @@ function MapPageContent() {
 
   const mapOverlays = useMemo(() => {
     if (!processingIndices?.indices || !processingIndices?.image_id) return [];
+    const bust = encodeURIComponent(
+      String(processingIndices.computed_at || processingIndices.image_id)
+    );
     return Object.entries(activeLayers)
       .filter(([, active]) => active)
       .map(([id]) => {
@@ -661,7 +677,7 @@ function MapPageContent() {
         );
         if (!idx || !processingIndices.bounds) return null;
         return {
-          url: `${apiBase}/process/full_png/${processingIndices.image_id}/${meta.name}?t=${Date.now()}`,
+          url: `${apiBase}/process/full_png/${processingIndices.image_id}/${meta.name}?v=${bust}`,
           bounds: processingIndices.bounds,
           opacity: meta.opacity,
           zIndex: meta.zIndex,

@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, ReactNode, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  ReactNode,
+  useSyncExternalStore,
+  useCallback,
+} from "react";
 import { ThemeProvider, CssBaseline } from "@mui/material";
 import { buildTheme } from "@/theme/theme";
 
@@ -20,37 +27,46 @@ export function useThemeMode() {
 }
 
 const STORAGE_KEY = "geowatch.theme";
+const listeners = new Set<() => void>();
 
-function readStored(): ThemeMode {
+function subscribe(callback: () => void) {
+  listeners.add(callback);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) callback();
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener("storage", onStorage);
+  }
+  return () => {
+    listeners.delete(callback);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("storage", onStorage);
+    }
+  };
+}
+
+function getSnapshot(): ThemeMode {
   if (typeof window === "undefined") return "dark";
   const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark") return stored;
+  return stored === "light" || stored === "dark" ? stored : "dark";
+}
+
+function getServerSnapshot(): ThemeMode {
   return "dark";
 }
 
 export default function ThemeRegistry({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<ThemeMode>("dark");
-  const [mounted, setMounted] = useState(false);
+  const mode = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
-  useEffect(() => {
-    setMode(readStored());
-    setMounted(true);
+  const toggle = useCallback(() => {
+    const next: ThemeMode = getSnapshot() === "dark" ? "light" : "dark";
+    window.localStorage.setItem(STORAGE_KEY, next);
+    listeners.forEach((cb) => cb());
   }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-    window.localStorage.setItem(STORAGE_KEY, mode);
-  }, [mode, mounted]);
 
   const theme = useMemo(() => buildTheme(mode), [mode]);
 
-  const ctxValue = useMemo<ThemeCtx>(
-    () => ({
-      mode,
-      toggle: () => setMode((p) => (p === "dark" ? "light" : "dark")),
-    }),
-    [mode]
-  );
+  const ctxValue = useMemo<ThemeCtx>(() => ({ mode, toggle }), [mode, toggle]);
 
   return (
     <ThemeToggleContext.Provider value={ctxValue}>

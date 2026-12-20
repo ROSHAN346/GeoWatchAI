@@ -3,11 +3,9 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AppBar as MuiAppBar,
   Toolbar,
   IconButton,
   Box,
-  Stack,
   TextField,
   InputAdornment,
   Typography,
@@ -18,13 +16,10 @@ import {
   MenuItem,
   ListItemIcon,
   ListItemText,
-  ListItemAvatar,
   Badge,
   Chip,
-  Drawer,
   List,
   ListItem,
-  ListItemText as MuiListItemText,
   Button,
 } from "@mui/material";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";

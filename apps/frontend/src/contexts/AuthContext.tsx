@@ -54,7 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .finally(() => setLoading(false));
     } else {
-      setLoading(false);
+      const t = setTimeout(() => setLoading(false), 0);
+      return () => clearTimeout(t);
     }
   }, []);
 

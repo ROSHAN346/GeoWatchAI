@@ -65,13 +65,20 @@ export function WeatherWidget({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     const lat = selectedRegion?.lat;
     const lng = selectedRegion?.lng;
+    let cancelled = false;
     if (!lat || !lng) {
-      setLoading(false);
-      setWeather(null);
-      return;
+      const t = setTimeout(() => {
+        if (!cancelled) {
+          setLoading(false);
+          setWeather(null);
+        }
+      }, 0);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
     }
 
-    let cancelled = false;
     const fetchWeather = async () => {
       try {
         setLoading(true);
