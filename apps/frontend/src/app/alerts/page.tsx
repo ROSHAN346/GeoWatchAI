@@ -1,44 +1,110 @@
 "use client";
 
-import { useEffect, useState } from "react";
-// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
+import { useEffect, useState, useMemo, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
-// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { AlertCard } from "@/components/AlertCard";
 import { useToast } from "@/components/Toast";
-import { cn } from "@/lib/utils";
-import { CheckCheck, Filter, Trash2, Bell, AlertTriangle } from "lucide-react";
+import {
+  Box,
+  Stack,
+  Typography,
+  Button,
+  Chip,
+  ToggleButton,
+  ToggleButtonGroup,
+  Skeleton,
+  Avatar,
+  Card,
+  CardContent,
+  IconButton,
+  Tooltip,
+} from "@mui/material";
+import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsActiveRounded";
+import DoneAllRoundedIcon from "@mui/icons-material/DoneAllRounded";
+import DeleteRoundedIcon from "@mui/icons-material/DeleteRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import { AlertCard } from "@/components/AlertCard";
+
+type Filter = "all" | "critical" | "high" | "medium" | "low";
+
+const sevMeta = {
+  CRITICAL: { color: "error", bg: "error" },
+  HIGH: { color: "warning", bg: "warning" },
+  MEDIUM: { color: "warning", bg: "warning" },
+  LOW: { color: "info", bg: "info" },
+} as const;
 
 export default function AlertsPage() {
-  // const { user, loading: authLoading } = useAuth(); // TODO: use later when login is ready
-  // const router = useRouter(); // TODO: use later when login is ready
+  return (
+    <Suspense
+      fallback={
+        <DashboardLayout title="Alerts">
+          <Box sx={{ p: 3 }}>
+            <Skeleton variant="text" width={200} height={40} />
+            <Skeleton variant="rounded" height={120} />
+          </Box>
+        </DashboardLayout>
+      }
+    >
+      <AlertsContent />
+    </Suspense>
+  );
+}
+
+function AlertsContent() {
   const { toast } = useToast();
+  const searchParams = useSearchParams();
+  const focusId = searchParams.get("focus");
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState("all");
-
-  // TODO: use later when login is ready
-  // useEffect(() => {
-  //   if (!authLoading && !user) router.push("/login");
-  // }, [user, authLoading, router]);
+  const [activeFilter, setActiveFilter] = useState<Filter>("all");
+  const [highlightedId, setHighlightedId] = useState<string | null>(focusId);
 
   useEffect(() => {
-    // if (user) { // TODO: use later when login is ready
-      api.alerts
-        .list()
-        .then((data) => setAlerts(data))
-        .catch(() => {})
-        .finally(() => setLoading(false));
-    // } // TODO: use later when login is ready
-  }, []);
+    api.alerts
+      .list()
+      .then((data) => {
+        setAlerts(data);
+        // Pre-select filter matching the focused alert so it's visible
+        if (focusId) {
+          const match = data.find((a: any) => String(a.id) === String(focusId));
+          if (match?.severity) {
+            setActiveFilter(match.severity.toLowerCase() as Filter);
+          }
+          // Scroll highlighted into view
+          setTimeout(() => {
+            const el = document.getElementById(`alert-${focusId}`);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 250);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [focusId]);
 
-  const filteredAlerts = alerts.filter(
-    (a) => activeFilter === "all" || a.severity?.toLowerCase() === activeFilter
+  const filteredAlerts = useMemo(
+    () =>
+      alerts.filter(
+        (a) =>
+          activeFilter === "all" || a.severity?.toLowerCase() === activeFilter
+      ),
+    [alerts, activeFilter]
   );
 
   const unreadCount = alerts.filter((a) => !a.read).length;
+
+  const counts = useMemo(
+    () => ({
+      all: alerts.length,
+      critical: alerts.filter((a) => a.severity === "CRITICAL").length,
+      high: alerts.filter((a) => a.severity === "HIGH").length,
+      medium: alerts.filter((a) => a.severity === "MEDIUM").length,
+      low: alerts.filter((a) => a.severity === "LOW").length,
+    }),
+    [alerts]
+  );
 
   const markAsRead = async (id: string) => {
     try {
@@ -70,93 +136,141 @@ export default function AlertsPage() {
     }
   };
 
-  const filters = [
-    { id: "all", label: "All", count: alerts.length },
-    { id: "critical", label: "Critical", count: alerts.filter((a) => a.severity === "CRITICAL").length, color: "text-rose-400" },
-    { id: "high", label: "High", count: alerts.filter((a) => a.severity === "HIGH").length, color: "text-orange-400" },
-    { id: "medium", label: "Medium", count: alerts.filter((a) => a.severity === "MEDIUM").length, color: "text-amber-400" },
-    { id: "low", label: "Low", count: alerts.filter((a) => a.severity === "LOW").length, color: "text-emerald-400" },
-  ];
-
-  // TODO: use later when login is ready
-  // if (authLoading || !user) {
-  //   return (
-  //     <div className="flex items-center justify-center min-h-screen bg-[#030712]">
-  //       <div className="flex flex-col items-center gap-4">
-  //         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-  //           <AlertTriangle className="w-6 h-6 text-white" />
-  //         </div>
-  //         <div className="text-sm text-muted-foreground">Loading alerts...</div>
-  //       </div>
-  //     </div>
-  //   );
-  // }
-
   return (
     <DashboardLayout title="Alerts">
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 md:space-y-6">
+      <Box
+        sx={{
+          flex: 1,
+          overflowY: "auto",
+          p: { xs: 2, md: 3 },
+        }}
+      >
         {/* Header */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 items-start sm:items-center justify-between animate-fade-in-up">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500/20 to-amber-500/10 flex items-center justify-center">
-              <Bell className="w-5 h-5 text-rose-400" />
-            </div>
-            <div>
-              <h2 className="text-xl font-bold text-foreground">Alert Center</h2>
-              {unreadCount > 0 && (
-                <span className="badge badge-rose">{unreadCount} unread</span>
-              )}
-            </div>
-          </div>
-          <button
-            onClick={markAllAsRead}
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          alignItems={{ sm: "center" }}
+          justifyContent="space-between"
+          spacing={2}
+          sx={{ mb: 3 }}
+        >
+          <Stack direction="row" alignItems="center" gap={2}>
+            <Avatar
+              sx={{
+                width: 48,
+                height: 48,
+                background:
+                  "linear-gradient(135deg, rgba(244,63,94,0.2) 0%, rgba(245,158,11,0.12) 100%)",
+                color: "error.main",
+              }}
+            >
+              <NotificationsActiveRoundedIcon />
+            </Avatar>
+            <Box>
+              <Typography variant="h5" sx={{ fontWeight: 800, color: "text.primary" }}>
+                Alert Center
+              </Typography>
+              <Stack direction="row" gap={1} alignItems="center" sx={{ mt: 0.5 }}>
+                {unreadCount > 0 && (
+                  <Chip
+                    label={`${unreadCount} unread`}
+                    size="small"
+                    color="error"
+                    sx={{ fontWeight: 700, height: 22 }}
+                  />
+                )}
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  Real-time change-detection notifications
+                </Typography>
+              </Stack>
+            </Box>
+          </Stack>
+          <Button
+            variant="outlined"
+            startIcon={<DoneAllRoundedIcon />}
             disabled={unreadCount === 0}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl glass-card hover:bg-white/[0.06] text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 transition-all"
+            onClick={markAllAsRead}
+            sx={{ textTransform: "none", fontWeight: 700 }}
           >
-            <CheckCheck className="w-4 h-4" /> Mark all read
-          </button>
-        </div>
+            Mark all read
+          </Button>
+        </Stack>
 
         {/* Filters */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 animate-fade-in-up stagger-1">
-          <Filter className="w-4 h-4 text-muted-foreground shrink-0" />
-          <div className="flex gap-1.5">
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setActiveFilter(f.id)}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all",
-                  activeFilter === f.id
-                    ? "bg-gradient-to-r from-cyan-500/20 to-emerald-500/10 text-cyan-400 border border-cyan-500/20"
-                    : "bg-white/[0.03] text-muted-foreground hover:text-foreground hover:bg-white/[0.05] border border-transparent"
-                )}
-              >
-                {f.label}
-                <span className={cn(
-                  "px-1.5 py-0.5 rounded-full text-[10px]",
-                  activeFilter === f.id ? "bg-cyan-500/15" : "bg-white/5"
-                )}>
-                  {f.count}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <ToggleButtonGroup
+          value={activeFilter}
+          exclusive
+          onChange={(_, v) => v && setActiveFilter(v)}
+          sx={{
+            mb: 3,
+            flexWrap: "wrap",
+            gap: 0.5,
+            "& .MuiToggleButton-root": {
+              border: 1,
+              borderColor: "divider",
+              borderRadius: 999,
+              px: 1.75,
+              py: 0.5,
+              textTransform: "none",
+              fontWeight: 700,
+              fontSize: "0.78rem",
+              color: "text.secondary",
+              "&.Mui-selected": {
+                bgcolor: "primary.main",
+                color: "common.white",
+                borderColor: "primary.main",
+                "&:hover": { bgcolor: "primary.dark" },
+              },
+            },
+          }}
+        >
+          <ToggleButton value="all">
+            All <Chip label={counts.all} size="small" sx={{ ml: 1, height: 18, fontWeight: 700 }} />
+          </ToggleButton>
+          <ToggleButton value="critical" sx={{ "&.Mui-selected": { bgcolor: "error.main !important", borderColor: "error.main !important" } }}>
+            Critical <Chip label={counts.critical} size="small" sx={{ ml: 1, height: 18, fontWeight: 700 }} />
+          </ToggleButton>
+          <ToggleButton value="high" sx={{ "&.Mui-selected": { bgcolor: "warning.dark !important", borderColor: "warning.dark !important" } }}>
+            High <Chip label={counts.high} size="small" sx={{ ml: 1, height: 18, fontWeight: 700 }} />
+          </ToggleButton>
+          <ToggleButton value="medium" sx={{ "&.Mui-selected": { bgcolor: "warning.main !important", borderColor: "warning.main !important" } }}>
+            Medium <Chip label={counts.medium} size="small" sx={{ ml: 1, height: 18, fontWeight: 700 }} />
+          </ToggleButton>
+          <ToggleButton value="low" sx={{ "&.Mui-selected": { bgcolor: "success.main !important", borderColor: "success.main !important" } }}>
+            Low <Chip label={counts.low} size="small" sx={{ ml: 1, height: 18, fontWeight: 700 }} />
+          </ToggleButton>
+        </ToggleButtonGroup>
 
-        {/* Alert List */}
+        {/* List */}
         {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center animate-pulse-glow">
-              <Bell className="w-5 h-5 text-white" />
-            </div>
-          </div>
+          <Stack gap={1.5}>
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} variant="rounded" height={84} />
+            ))}
+          </Stack>
         ) : (
-          <div className="space-y-3">
-            {filteredAlerts.map((alert, i) => (
-              <div
+          <Stack gap={1.5}>
+            {filteredAlerts.map((alert) => {
+              const isFocused = String(alert.id) === String(highlightedId);
+              return (
+              <Box
                 key={alert.id}
-                className={cn("relative group animate-fade-in-up", `stagger-${Math.min(i + 1, 6)}`)}
+                id={`alert-${alert.id}`}
+                sx={{
+                  position: "relative",
+                  borderRadius: 2,
+                  outline: isFocused ? "2px solid" : "0",
+                  outlineColor: "primary.main",
+                  outlineOffset: "2px",
+                  animation: isFocused
+                    ? "alertHighlight 2s ease-out infinite"
+                    : undefined,
+                  "@keyframes alertHighlight": {
+                    "0%, 100%": { boxShadow: "0 0 0 0 rgba(6,182,212,0)" },
+                    "50%": { boxShadow: "0 0 0 8px rgba(6,182,212,0.25)" },
+                  },
+                  transition: "all 200ms",
+                }}
+                onClick={() => isFocused && setHighlightedId(null)}
               >
                 <AlertCard
                   severity={alert.severity}
@@ -166,26 +280,55 @@ export default function AlertsPage() {
                   read={alert.read}
                   onMarkRead={() => markAsRead(alert.id)}
                 />
-                <button
-                  onClick={() => deleteAlert(alert.id)}
-                  className="absolute top-4 right-4 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10 active:opacity-100 transition-all"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+                <Tooltip title="Delete">
+                  <IconButton
+                    size="small"
+                    aria-label={`Delete alert: ${alert.message || alert.type || "alert"}`}
+                    onClick={() => deleteAlert(alert.id)}
+                    sx={{
+                      position: "absolute",
+                      top: 10,
+                      right: 10,
+                      color: "text.disabled",
+                      "&:hover": { color: "error.main", bgcolor: "action.hover" },
+                    }}
+                  >
+                    <DeleteRoundedIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Box>
+              );
+            })}
             {filteredAlerts.length === 0 && (
-              <div className="flex flex-col items-center py-16 glass-card rounded-2xl">
-                <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mb-4">
-                  <Bell className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <p className="text-muted-foreground font-medium">No alerts found</p>
-                <p className="text-sm text-muted-foreground/60 mt-1">All clear in this category</p>
-              </div>
+              <Card
+                variant="outlined"
+                sx={{ border: 1, borderColor: "divider", borderStyle: "dashed" }}
+              >
+                <CardContent sx={{ textAlign: "center", py: 6 }}>
+                  <Avatar
+                    sx={{
+                      width: 56,
+                      height: 56,
+                      mx: "auto",
+                      bgcolor: "background.default",
+                      color: "text.secondary",
+                      mb: 2,
+                    }}
+                  >
+                    <WarningAmberRoundedIcon fontSize="medium" />
+                  </Avatar>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "text.primary" }}>
+                    No alerts found
+                  </Typography>
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    All clear in this category
+                  </Typography>
+                </CardContent>
+              </Card>
             )}
-          </div>
+          </Stack>
         )}
-      </div>
+      </Box>
     </DashboardLayout>
   );
 }

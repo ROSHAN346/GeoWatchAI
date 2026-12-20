@@ -1,10 +1,27 @@
 "use client";
 
 import { useState } from "react";
+import {
+  Box,
+  Card,
+  Stack,
+  Typography,
+  TextField,
+  Button,
+  InputAdornment,
+  IconButton,
+  Alert,
+  Divider,
+  Link as MuiLink,
+} from "@mui/material";
+import VisibilityRoundedIcon from "@mui/icons-material/VisibilityRounded";
+import VisibilityOffRoundedIcon from "@mui/icons-material/VisibilityOffRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
+import PersonAddRoundedIcon from "@mui/icons-material/PersonAddRounded";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Globe, Eye, EyeOff, ArrowRight, CheckCircle } from "lucide-react";
+import NextLink from "next/link";
 
 export default function RegisterPage() {
   const [name, setName] = useState("");
@@ -25,136 +42,271 @@ export default function RegisterPage() {
       setError("Passwords do not match");
       return;
     }
-
     if (password.length < 6) {
       setError("Password must be at least 6 characters");
       return;
     }
 
     setLoading(true);
-
     try {
       await register(email, password, name);
       router.push("/dashboard");
     } catch (err: any) {
-      setError(err.message || "Registration failed");
+      setError(err?.message || "Registration failed");
     } finally {
       setLoading(false);
     }
   };
 
+  const passwordTooShort = password.length > 0 && password.length < 6;
+  const passwordsMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword;
+
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background relative overflow-hidden">
-      {/* Background effects */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 left-1/4 w-96 h-96 bg-violet-500/5 rounded-full blur-3xl" />
-      </div>
+    <Box
+      sx={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        position: "relative",
+        overflow: "hidden",
+        px: 2,
+        py: 4,
+      }}
+    >
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: "absolute",
+          width: 520,
+          height: 520,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(circle, rgba(16,185,129,0.18) 0%, transparent 70%)",
+          top: "15%",
+          right: "15%",
+          filter: "blur(70px)",
+          pointerEvents: "none",
+        }}
+      />
+      <Box
+        aria-hidden="true"
+        sx={{
+          position: "absolute",
+          width: 480,
+          height: 480,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(circle, rgba(139,92,246,0.16) 0%, transparent 70%)",
+          bottom: "15%",
+          left: "15%",
+          filter: "blur(70px)",
+          pointerEvents: "none",
+        }}
+      />
 
-      <div className="w-full max-w-md p-6 md:p-8 space-y-6 relative z-10 animate-fade-in-up">
-        {/* Logo */}
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-500 to-emerald-500 flex items-center justify-center shadow-glow-cyan animate-pulse-glow">
-            <Globe className="w-8 h-8 text-white" />
-          </div>
-          <div className="text-center">
-            <h1 className="text-3xl font-bold text-foreground tracking-tight">
-              Geo<span className="gradient-text">Watch</span>
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">Create your account</p>
-          </div>
-        </div>
+      <Card
+        elevation={0}
+        sx={{
+          width: "100%",
+          maxWidth: 480,
+          position: "relative",
+          zIndex: 1,
+          backdropFilter: "blur(20px)",
+          border: 1,
+          borderColor: "divider",
+          bgcolor: (t) =>
+            t.palette.mode === "dark"
+              ? "rgba(11, 17, 32, 0.72)"
+              : "rgba(248, 250, 252, 0.86)",
+        }}
+      >
+        <Box sx={{ p: { xs: 3, md: 4 } }}>
+          <Stack alignItems="center" gap={2} sx={{ mb: 4 }}>
+            <Box
+              aria-hidden="true"
+              sx={{
+                width: 64,
+                height: 64,
+                borderRadius: 3,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "linear-gradient(135deg, #06b6d4 0%, #10b981 100%)",
+                boxShadow: "0 6px 28px rgba(6, 182, 212, 0.4)",
+                color: "common.white",
+              }}
+            >
+              <PublicRoundedIcon sx={{ fontSize: 32 }} />
+            </Box>
+            <Stack alignItems="center" gap={0.5}>
+              <Typography
+                variant="h4"
+                component="h1"
+                sx={{
+                  fontWeight: 800,
+                  letterSpacing: "-0.025em",
+                  color: "text.primary",
+                }}
+              >
+                Create your account
+              </Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                Start monitoring Earth&apos;s surface with AI
+              </Typography>
+            </Stack>
+          </Stack>
 
-        {/* Form */}
-        <div className="glass-card p-6 rounded-2xl">
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <Stack
+            component="form"
+            onSubmit={handleSubmit}
+            gap={2}
+            aria-label="Create your GeoWatch account"
+          >
             {error && (
-              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm">
+              <Alert
+                role="alert"
+                aria-live="assertive"
+                severity="error"
+                variant="outlined"
+                sx={{ borderRadius: 2 }}
+              >
                 {error}
-              </div>
+              </Alert>
             )}
 
-            <div>
-              <label className="text-sm font-medium text-foreground">Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                required
-                className="w-full mt-1.5 px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
-              />
-            </div>
+            <TextField
+              id="register-name"
+              name="name"
+              label="Full name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+              required
+              fullWidth
+              autoComplete="name"
+              autoFocus
+            />
+            <TextField
+              id="register-email"
+              name="email"
+              type="email"
+              label="Email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              required
+              fullWidth
+              autoComplete="email"
+              error={Boolean(error)}
+            />
+            <TextField
+              id="register-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              label="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 6 characters"
+              required
+              fullWidth
+              autoComplete="new-password"
+              error={passwordTooShort || Boolean(error)}
+              helperText={
+                passwordTooShort
+                  ? "Password must be at least 6 characters"
+                  : "Minimum 6 characters"
+              }
+              slotProps={{
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowPassword((v) => !v)}
+                        edge="end"
+                        size="small"
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                        aria-pressed={showPassword}
+                        aria-controls="register-password"
+                      >
+                        {showPassword ? (
+                          <VisibilityOffRoundedIcon fontSize="small" aria-hidden="true" />
+                        ) : (
+                          <VisibilityRoundedIcon fontSize="small" aria-hidden="true" />
+                        )}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+            <TextField
+              id="register-confirm-password"
+              name="confirmPassword"
+              type="password"
+              label="Confirm password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter your password"
+              required
+              fullWidth
+              autoComplete="new-password"
+              error={passwordsMismatch}
+              helperText={
+                passwordsMismatch ? "Passwords do not match" : undefined
+              }
+            />
 
-            <div>
-              <label className="text-sm font-medium text-foreground">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                required
-                className="w-full mt-1.5 px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
-              />
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-foreground">Password</label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  required
-                  className="w-full mt-1.5 px-4 py-3 pr-12 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-foreground">Confirm Password</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm password"
-                required
-                className="w-full mt-1.5 px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
-              />
-            </div>
-
-            <button
+            <Button
               type="submit"
+              variant="contained"
+              size="large"
               disabled={loading}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-white font-semibold hover:from-cyan-600 hover:to-emerald-600 transition-all disabled:opacity-50 shadow-glow-cyan flex items-center justify-center gap-2"
+              aria-busy={loading}
+              startIcon={
+                loading ? null : (
+                  <PersonAddRoundedIcon sx={{ fontSize: 18 }} aria-hidden="true" />
+                )
+              }
+              sx={{
+                py: 1.4,
+                fontWeight: 700,
+                fontSize: "0.95rem",
+                mt: 0.5,
+              }}
             >
-              {loading ? (
-                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <>
-                  Create Account
-                  <ArrowRight className="w-4 h-4" />
-                </>
+              <Box component="span" aria-live="polite">
+                {loading ? "Creating account…" : "Create account"}
+              </Box>
+              {!loading && (
+                <ArrowForwardRoundedIcon
+                  sx={{ fontSize: 18, ml: 0.5, opacity: 0.9 }}
+                  aria-hidden="true"
+                />
               )}
-            </button>
-          </form>
-        </div>
+            </Button>
+          </Stack>
 
-        <p className="text-center text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <Link href="/login" className="text-cyan-400 hover:text-cyan-300 font-medium transition-colors">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </div>
+          <Divider sx={{ my: 3 }} />
+
+          <Typography
+            variant="body2"
+            sx={{ textAlign: "center", color: "text.secondary" }}
+          >
+            Already have an account?{" "}
+            <MuiLink
+              component={NextLink}
+              href="/login"
+              sx={{ fontWeight: 700 }}
+            >
+              Sign in
+            </MuiLink>
+          </Typography>
+        </Box>
+      </Card>
+    </Box>
   );
 }

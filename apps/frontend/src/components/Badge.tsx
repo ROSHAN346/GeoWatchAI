@@ -1,31 +1,35 @@
 "use client";
 
-import { cn } from "@/lib/utils";
+import { Chip } from "@mui/material";
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: "default" | "secondary" | "success" | "warning" | "danger";
+  variant?: "default" | "secondary" | "success" | "warning" | "danger" | "info";
   className?: string;
 }
 
-const variantStyles = {
-  default: "bg-primary/10 text-primary",
-  secondary: "bg-secondary/10 text-secondary",
-  success: "bg-vegetation/20 text-vegetation",
-  warning: "bg-alert-medium/20 text-alert-medium",
-  danger: "bg-destructive/20 text-destructive",
+const variantMap = {
+  default: { color: "default" as const, variant: "filled" as const },
+  secondary: { color: "secondary" as const, variant: "filled" as const },
+  success: { color: "success" as const, variant: "filled" as const },
+  warning: { color: "warning" as const, variant: "filled" as const },
+  danger: { color: "error" as const, variant: "filled" as const },
+  info: { color: "info" as const, variant: "filled" as const },
 };
 
-export function Badge({ children, variant = "default", className }: BadgeProps) {
+export function Badge({ children, variant = "default" }: BadgeProps) {
+  const cfg = variantMap[variant];
   return (
-    <span
-      className={cn(
-        "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium",
-        variantStyles[variant],
-        className
-      )}
-    >
-      {children}
-    </span>
+    <Chip
+      label={children}
+      color={cfg.color}
+      variant={cfg.variant}
+      size="small"
+      sx={{
+        fontWeight: 700,
+        letterSpacing: "0.02em",
+        borderRadius: 999,
+      }}
+    />
   );
 }

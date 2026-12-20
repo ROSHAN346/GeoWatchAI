@@ -1,31 +1,53 @@
 "use client";
 
-// import { useAuth } from "@/contexts/AuthContext"; // TODO: use later when login is ready
-// import { useRouter } from "next/navigation"; // TODO: use later when login is ready
-// import { useEffect } from "react"; // TODO: use later when login is ready
+import { useAuth } from "@/contexts/AuthContext";
+import { useRouter, usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { Box, CircularProgress, Typography } from "@mui/material";
+
+const PUBLIC_ROUTES = new Set(["/login", "/register"]);
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  // TODO: use later when login is ready
-  // const { user, loading } = useAuth();
-  // const router = useRouter();
+  const { user, loading, authDisabled } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  const isPublicRoute = pathname ? PUBLIC_ROUTES.has(pathname) : false;
 
-  // useEffect(() => {
-  //   if (!loading && !user) {
-  //     router.push("/login");
-  //   }
-  // }, [user, loading, router]);
+  useEffect(() => {
+    if (authDisabled) return;
+    if (!loading && !user && !isPublicRoute) {
+      router.push("/login");
+    }
+  }, [authDisabled, user, loading, router, isPublicRoute]);
 
-  // if (loading) {
-  //   return (
-  //     <div className="flex items-center justify-center min-h-screen bg-background">
-  //       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-  //     </div>
-  //   );
-  // }
+  if (authDisabled) {
+    return <>{children}</>;
+  }
 
-  // if (!user) {
-  //   return null;
-  // }
+  if (loading) {
+    return (
+      <Box
+        sx={{
+          minHeight: "100vh",
+          bgcolor: "background.default",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 2,
+        }}
+      >
+        <CircularProgress size={32} thickness={4} />
+        <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 600 }}>
+          Initializing GeoWatch
+        </Typography>
+      </Box>
+    );
+  }
+
+  if (!user && !isPublicRoute) {
+    return null;
+  }
 
   return <>{children}</>;
 }

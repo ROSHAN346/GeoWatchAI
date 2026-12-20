@@ -1,168 +1,553 @@
 "use client";
 
-import { Bell, Search, Menu, ChevronDown, Globe, AlertTriangle, Sun, Moon } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AppBar as MuiAppBar,
+  Toolbar,
+  IconButton,
+  Box,
+  Stack,
+  TextField,
+  InputAdornment,
+  Typography,
+  Divider,
+  Tooltip,
+  Avatar,
+  Menu,
+  MenuItem,
+  ListItemIcon,
+  ListItemText,
+  ListItemAvatar,
+  Badge,
+  Chip,
+  Drawer,
+  List,
+  ListItem,
+  ListItemText as MuiListItemText,
+  Button,
+} from "@mui/material";
+import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
+import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
+import DarkModeRoundedIcon from "@mui/icons-material/DarkModeRounded";
+import LightModeRoundedIcon from "@mui/icons-material/LightModeRounded";
+import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import PublicRoundedIcon from "@mui/icons-material/PublicRounded";
+import CircleRoundedIcon from "@mui/icons-material/CircleRounded";
+import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
+import AccountCircleRoundedIcon from "@mui/icons-material/AccountCircleRounded";
+import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
+import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
 import { useAuth } from "@/contexts/AuthContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import { useRegion } from "@/contexts/RegionContext";
-import { cn } from "@/lib/utils";
+import { useThemeMode } from "@/theme/ThemeRegistry";
+import { api } from "@/lib/api";
 
-interface NavbarProps {
+interface TopBarProps {
   title?: string;
-  onMenuClick?: () => void;
+  onMenuClick: () => void;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
-export function Navbar({ title, onMenuClick }: NavbarProps) {
-  const { user } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+const sevIcon = (sev: string) => {
+  const color =
+    sev === "CRITICAL"
+      ? "error.main"
+      : sev === "HIGH"
+      ? "warning.dark"
+      : sev === "MEDIUM"
+      ? "warning.main"
+      : "info.main";
+  return <WarningAmberRoundedIcon fontSize="small" sx={{ color }} />;
+};
+
+export function TopBar({ title, onMenuClick }: TopBarProps) {
+  const router = useRouter();
+  const { user, logout, authDisabled } = useAuth();
+  const { mode, toggle: toggleTheme } = useThemeMode();
   const { selectedRegion, regions, setSelectedRegion } = useRegion();
-  const [regionOpen, setRegionOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
+  const [regionAnchor, setRegionAnchor] = useState<HTMLElement | null>(null);
+  const [notifAnchor, setNotifAnchor] = useState<HTMLElement | null>(null);
+  const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [alerts, setAlerts] = useState<any[]>([]);
   const regionRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const userRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    function handleClick(e: MouseEvent) {
+    api.alerts
+      .list()
+      .then((data) => setAlerts(Array.isArray(data) ? data : []))
+      .catch(() => setAlerts([]));
+  }, []);
+
+  const unreadAlerts = useMemo(() => alerts.filter((a) => !a.read), [alerts]);
+  const recentAlerts = useMemo(
+    () =>
+      [...unreadAlerts]
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        .slice(0, 5),
+    [unreadAlerts]
+  );
+
+  const filteredRegions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return regions;
+    return regions.filter((r: any) => String(r.name).toLowerCase().includes(q));
+  }, [regions, searchQuery]);
+
+  useEffect(() => {
+    function onDocClick(e: MouseEvent) {
       if (regionRef.current && !regionRef.current.contains(e.target as Node)) {
-        setRegionOpen(false);
+        setRegionAnchor(null);
       }
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
+        setNotifAnchor(null);
+      }
+      if (userRef.current && !userRef.current.contains(e.target as Node)) {
+        setUserAnchor(null);
       }
     }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
   return (
-    <header className="navbar sticky top-0 z-30">
-      {/* Left */}
-      <div className="flex items-center gap-3">
-        {onMenuClick && (
-          <button
-            onClick={onMenuClick}
-            className="p-2 rounded-xl hover:bg-white/5 lg:hidden"
-          >
-            <Menu className="w-5 h-5 text-muted-foreground" />
-          </button>
-        )}
+    <Toolbar
+      sx={{
+        minHeight: 64,
+        px: { xs: 1.5, md: 2.5 },
+        gap: 1,
+      }}
+    >
+      {/* Mobile menu trigger */}
+      <IconButton
+        onClick={onMenuClick}
+        edge="start"
+        sx={{ display: { lg: "none" }, color: "text.primary" }}
+        aria-label="open navigation"
+      >
+        <MenuRoundedIcon />
+      </IconButton>
 
-        {/* Search */}
-        <div className="relative hidden md:block">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search regions, reports..."
-            className="w-72 h-10 pl-10 pr-4 rounded-xl bg-white/[0.04] border border-white/[0.06] text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-cyan-500/40 focus:ring-1 focus:ring-cyan-500/20 transition-all"
-          />
-        </div>
-      </div>
+      {/* Title */}
+      {title && (
+        <Box sx={{ display: { xs: "none", md: "block" } }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, color: "text.primary" }}>
+            {title}
+          </Typography>
+        </Box>
+      )}
 
-      {/* Right */}
-      <div className="flex items-center gap-2">
-        {/* Region Selector */}
-        <div ref={regionRef} className="relative hidden sm:block">
-          <button
-            onClick={() => setRegionOpen(!regionOpen)}
-            className="flex items-center gap-2 h-9 px-3 rounded-xl bg-white/[0.04] border border-white/[0.06] hover:bg-white/[0.08] transition-all text-sm"
-          >
-            <Globe className="w-4 h-4 text-cyan-400" />
-            <span className="text-foreground max-w-[140px] truncate">
-              {selectedRegion?.name || "Select Region"}
-            </span>
-            <ChevronDown className={cn("w-3.5 h-3.5 text-muted-foreground transition-transform", regionOpen && "rotate-180")} />
-          </button>
+      <Box sx={{ flex: 1 }} />
 
-          {regionOpen && (
-            <div className="absolute top-full mt-2 right-0 w-56 glass-widget py-2 animate-fade-in-down">
-              <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Select Region
-              </div>
-              {regions.map((region) => (
-                <button
-                  key={region.id}
-                  onClick={() => {
-                    setSelectedRegion(region);
-                    setRegionOpen(false);
-                  }}
-                  className={cn(
-                    "w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-black/5 dark:hover:bg-white/5 transition-colors",
-                    selectedRegion?.id === region.id && "bg-cyan-500/10 text-cyan-400"
-                  )}
-                >
-                  <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <span className="flex-1 text-left">{region.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* Search — filters regions in the adjacent region selector */}
+      <Box sx={{ display: { xs: "none", md: "flex" }, alignItems: "center" }}>
+        <TextField
+          id="navbar-region-search"
+          name="regionSearch"
+          size="small"
+          placeholder="Search regions…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          onFocus={() => setRegionAnchor(regionRef.current as HTMLElement)}
+          slotProps={{
+            htmlInput: { "aria-label": "Search regions" },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchRoundedIcon
+                    aria-hidden="true"
+                    sx={{ color: "text.secondary", fontSize: 18 }}
+                  />
+                </InputAdornment>
+              ),
+              sx: {
+                bgcolor: (t) =>
+                  t.palette.mode === "dark"
+                    ? "rgba(255,255,255,0.04)"
+                    : "rgba(0,0,0,0.04)",
+                borderRadius: 2,
+                fontSize: 14,
+                width: { md: 220, lg: 320 },
+              },
+            },
+          }}
+          sx={{
+            "& .MuiOutlinedInput-root": {
+              "& fieldset": { borderColor: "divider" },
+              "&:hover fieldset": { borderColor: "primary.light" },
+              "&.Mui-focused fieldset": { borderColor: "primary.main" },
+            },
+          }}
+        />
+      </Box>
 
-        {/* Theme Toggle */}
-        <button
-          onClick={toggleTheme}
-          className="p-2.5 rounded-xl hover:bg-white/5 dark:hover:bg-white/5 transition-colors"
-          aria-label="Toggle theme"
+      {/* Region selector */}
+      <Box ref={regionRef} sx={{ display: { xs: "none", sm: "flex" } }}>
+        <Button
+          aria-label="Select region"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(regionAnchor)}
+          onClick={(e) => setRegionAnchor(e.currentTarget)}
+          endIcon={
+            <KeyboardArrowDownRoundedIcon
+              sx={{
+                transform: regionAnchor ? "rotate(180deg)" : "none",
+                transition: "transform 150ms",
+                fontSize: 18,
+              }}
+            />
+          }
+          sx={{
+            color: "text.primary",
+            textTransform: "none",
+            fontWeight: 600,
+            borderRadius: 2,
+            px: 1.5,
+            py: 0.75,
+            border: 1,
+            borderColor: "divider",
+            bgcolor: (t) =>
+              t.palette.mode === "dark"
+                ? "rgba(255,255,255,0.04)"
+                : "rgba(0,0,0,0.04)",
+            "&:hover": {
+              borderColor: "primary.light",
+              bgcolor: (t) =>
+                t.palette.mode === "dark"
+                  ? "rgba(255,255,255,0.08)"
+                  : "rgba(0,0,0,0.06)",
+            },
+            maxWidth: 180,
+          }}
+          startIcon={
+            <PublicRoundedIcon sx={{ color: "primary.main", fontSize: 18 }} />
+          }
         >
-          {theme === "dark" ? (
-            <Sun className="w-[18px] h-[18px] text-muted-foreground hover:text-amber-400 transition-colors" />
-          ) : (
-            <Moon className="w-[18px] h-[18px] text-muted-foreground hover:text-violet-400 transition-colors" />
-          )}
-        </button>
-
-        {/* Notifications */}
-        <div ref={notifRef} className="relative">
-          <button
-            onClick={() => setNotifOpen(!notifOpen)}
-            className="relative p-2.5 rounded-xl hover:bg-white/5 transition-colors"
+          <Typography
+            variant="body2"
+            noWrap
+            sx={{ fontWeight: 600, color: "text.primary" }}
           >
-            <Bell className="w-[18px] h-[18px] text-muted-foreground" />
-            <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-rose-500 text-[9px] font-bold text-white flex items-center justify-center shadow-glow-rose">
-              7
-            </span>
-          </button>
-
-          {notifOpen && (
-            <div className="absolute top-full mt-2 right-0 w-80 glass-widget py-0 animate-fade-in-down overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
-                <span className="text-sm font-semibold text-foreground">Notifications</span>
-                <span className="badge badge-rose">7 new</span>
-              </div>
-              <div className="max-h-80 overflow-y-auto scrollbar-thin">
-                {[
-                  { icon: AlertTriangle, color: "text-amber-400", title: "Deforestation alert", desc: "Unusual activity in Western Ghats sector 7", time: "2m ago" },
-                  { icon: Bell, color: "text-cyan-400", title: "Report ready", desc: "Monthly analysis report for Sundarbans", time: "15m ago" },
-                  { icon: Globe, color: "text-emerald-400", title: "Satellite pass", desc: "New imagery available for Thar Desert", time: "1h ago" },
-                ].map((n, i) => (
-                  <div key={i} className="flex items-start gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors border-b border-white/[0.03] last:border-0">
-                    <div className={cn("mt-0.5 w-8 h-8 rounded-lg bg-white/5 flex items-center justify-center", n.color)}>
-                      <n.icon className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium text-foreground">{n.title}</div>
-                      <div className="text-xs text-muted-foreground truncate">{n.desc}</div>
-                    </div>
-                    <span className="text-[10px] text-muted-foreground whitespace-nowrap">{n.time}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="px-4 py-2.5 border-t border-white/5">
-                <button className="w-full text-center text-xs text-cyan-400 hover:text-cyan-300 font-medium">
-                  View all notifications
-                </button>
-              </div>
-            </div>
+            {selectedRegion?.name ?? "Select Region"}
+          </Typography>
+        </Button>
+        <Menu
+          anchorEl={regionAnchor}
+          open={Boolean(regionAnchor)}
+          onClose={() => {
+            setRegionAnchor(null);
+            setSearchQuery("");
+          }}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{
+            paper: {
+              elevation: 8,
+              sx: { mt: 1, minWidth: 240, borderRadius: 2 },
+            },
+          }}
+        >
+          <Box sx={{ px: 2, py: 1.2, borderBottom: 1, borderColor: "divider" }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: "0.1em",
+              }}
+            >
+              {searchQuery ? `${filteredRegions.length} match(es)` : "Select Region"}
+            </Typography>
+          </Box>
+          {filteredRegions.map((region: any) => {
+            const isActive = selectedRegion?.id === region.id;
+            return (
+              <MenuItem
+                key={region.id}
+                onClick={() => {
+                  setSelectedRegion(region);
+                  setRegionAnchor(null);
+                  setSearchQuery("");
+                }}
+                sx={{
+                  py: 1,
+                  px: 2,
+                  bgcolor: isActive ? "action.selected" : "transparent",
+                }}
+              >
+                <ListItemIcon sx={{ minWidth: 28 }}>
+                  <CircleRoundedIcon
+                    sx={{ fontSize: 10, color: "success.main" }}
+                  />
+                </ListItemIcon>
+                <ListItemText
+                  primary={region.name}
+                  primaryTypographyProps={{
+                    fontSize: 14,
+                    fontWeight: isActive ? 700 : 500,
+                  }}
+                />
+              </MenuItem>
+            );
+          })}
+          {filteredRegions.length === 0 && (
+            <MenuItem disabled sx={{ py: 1, px: 2 }}>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                No regions match “{searchQuery}”
+              </Typography>
+            </MenuItem>
           )}
-        </div>
+        </Menu>
+      </Box>
 
-        {/* User */}
-        <div className="flex items-center gap-2 pl-2 border-l border-white/5">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center text-white text-sm font-bold cursor-pointer shadow-glow-sm hover:shadow-glow-md transition-shadow">
-            {user?.name?.charAt(0)?.toUpperCase() || "U"}
-          </div>
-        </div>
-      </div>
-    </header>
+      {/* Theme toggle */}
+      <Tooltip title={`Switch to ${mode === "dark" ? "light" : "dark"} mode`}>
+        <IconButton
+          aria-label={`Switch to ${mode === "dark" ? "light" : "dark"} mode`}
+          onClick={toggleTheme}
+          sx={{ color: "text.primary" }}
+        >
+          {mode === "dark" ? (
+            <LightModeRoundedIcon sx={{ color: "warning.main" }} />
+          ) : (
+            <DarkModeRoundedIcon sx={{ color: "primary.main" }} />
+          )}
+        </IconButton>
+      </Tooltip>
+
+      {/* Notifications */}
+      <Box ref={notifRef} sx={{ display: { xs: "none", sm: "flex" } }}>
+        <Tooltip title="Notifications">
+          <IconButton
+            aria-label={`Notifications${unreadAlerts.length ? `, ${unreadAlerts.length} unread` : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={Boolean(notifAnchor)}
+            onClick={(e) => setNotifAnchor(e.currentTarget)}
+          >
+            <Badge
+              badgeContent={unreadAlerts.length || undefined}
+              color="error"
+              overlap="circular"
+              sx={{
+                "& .MuiBadge-badge": {
+                  fontSize: 10,
+                  fontWeight: 700,
+                  minWidth: 18,
+                  height: 18,
+                  px: 0.5,
+                },
+              }}
+            >
+              <NotificationsRoundedIcon sx={{ color: "text.primary" }} />
+            </Badge>
+          </IconButton>
+        </Tooltip>
+        <Menu
+          anchorEl={notifAnchor}
+          open={Boolean(notifAnchor)}
+          onClose={() => setNotifAnchor(null)}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{
+            paper: {
+              elevation: 8,
+              sx: { mt: 1, width: 360, borderRadius: 2 },
+            },
+          }}
+        >
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              px: 2,
+              py: 1.4,
+              borderBottom: 1,
+              borderColor: "divider",
+            }}
+          >
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              Notifications
+            </Typography>
+            <Chip
+              label={unreadAlerts.length ? `${unreadAlerts.length} new` : "All read"}
+              size="small"
+              color={unreadAlerts.length ? "warning" : "success"}
+              sx={{ height: 22, fontWeight: 700 }}
+            />
+          </Box>
+          {recentAlerts.length > 0 ? (
+            <List disablePadding>
+              {recentAlerts.map((n) => (
+                <ListItem
+                  key={n.id}
+                  onClick={() => {
+                    setNotifAnchor(null);
+                    router.push(`/alerts?focus=${n.id}`);
+                  }}
+                  sx={{
+                    borderBottom: 1,
+                    borderColor: "divider",
+                    "&:last-child": { borderBottom: 0 },
+                    "&:hover": { bgcolor: "action.hover" },
+                    cursor: "pointer",
+                  }}
+                >
+                  <ListItemIcon sx={{ minWidth: 38 }}>
+                    <Box
+                      sx={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 1.5,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        bgcolor: (t) =>
+                          t.palette.mode === "dark"
+                            ? "rgba(255,255,255,0.06)"
+                            : "rgba(0,0,0,0.06)",
+                      }}
+                    >
+                      {sevIcon(n.severity)}
+                    </Box>
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={n.type || n.title || "Alert"}
+                    secondary={
+                      <>
+                        <Typography
+                          variant="caption"
+                          sx={{ display: "block", color: "text.secondary" }}
+                        >
+                          {n.message}
+                        </Typography>
+                        <Typography
+                          variant="caption"
+                          sx={{ color: "text.disabled", fontSize: "0.7rem" }}
+                        >
+                          {n.severity || "LOW"}
+                        </Typography>
+                      </>
+                    }
+                    primaryTypographyProps={{ fontSize: 14, fontWeight: 600 }}
+                  />
+                </ListItem>
+              ))}
+            </List>
+          ) : (
+            <Box sx={{ py: 3, textAlign: "center" }}>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                No unread notifications
+              </Typography>
+            </Box>
+          )}
+          <Box sx={{ borderTop: 1, borderColor: "divider" }}>
+            <Button
+              fullWidth
+              sx={{ py: 1, fontWeight: 600 }}
+              onClick={() => {
+                setNotifAnchor(null);
+                router.push("/alerts");
+              }}
+            >
+              View all notifications
+            </Button>
+          </Box>
+        </Menu>
+      </Box>
+
+      {/* User menu */}
+      <Box ref={userRef}>
+        <Tooltip title={user?.email ?? "Account"}>
+          <IconButton
+            aria-label="Account menu"
+            aria-haspopup="menu"
+            aria-expanded={Boolean(userAnchor)}
+            onClick={(e) => setUserAnchor(e.currentTarget)}
+            sx={{ p: 0.5 }}
+          >
+            <Avatar
+              aria-hidden="true"
+              sx={{
+                width: 34,
+                height: 34,
+                fontWeight: 700,
+                fontSize: "0.85rem",
+                background: "linear-gradient(135deg, #06b6d4 0%, #8b5cf6 100%)",
+                color: "common.white",
+              }}
+            >
+              {(user?.name ?? "U").charAt(0).toUpperCase()}
+            </Avatar>
+          </IconButton>
+        </Tooltip>
+        <Menu
+          anchorEl={userAnchor}
+          open={Boolean(userAnchor)}
+          onClose={() => setUserAnchor(null)}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          slotProps={{
+            paper: { elevation: 8, sx: { mt: 1, minWidth: 220, borderRadius: 2 } },
+          }}
+        >
+          <Box sx={{ px: 2, py: 1.4, borderBottom: 1, borderColor: "divider" }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {user?.name ?? "User"}
+            </Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              {user?.email ?? "user@geowatch.ai"}
+            </Typography>
+            {authDisabled && (
+              <Chip
+                label="Guest mode · auth disabled"
+                size="small"
+                variant="outlined"
+                color="warning"
+                sx={{ mt: 0.75, height: 20, fontSize: "0.65rem", fontWeight: 700 }}
+              />
+            )}
+          </Box>
+          <MenuItem component="a" href="/settings" onClick={() => setUserAnchor(null)}>
+            <ListItemIcon>
+              <AccountCircleRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Profile" />
+          </MenuItem>
+          <MenuItem component="a" href="/settings" onClick={() => setUserAnchor(null)}>
+            <ListItemIcon>
+              <SettingsRoundedIcon fontSize="small" />
+            </ListItemIcon>
+            <ListItemText primary="Settings" />
+          </MenuItem>
+          {!authDisabled && (
+            <>
+              <Divider />
+              <MenuItem
+                onClick={() => {
+                  setUserAnchor(null);
+                  logout();
+                }}
+                sx={{ color: "error.main" }}
+              >
+                <ListItemIcon sx={{ color: "error.main" }}>
+                  <LogoutRoundedIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText primary="Sign out" />
+              </MenuItem>
+            </>
+          )}
+        </Menu>
+      </Box>
+    </Toolbar>
   );
 }
+
+// Re-export as Navbar for back-compat
+export { TopBar as Navbar };

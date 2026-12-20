@@ -1,7 +1,18 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { FileText, Clock, ArrowRight, Download } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  Stack,
+  Box,
+  Typography,
+  Chip,
+  Button,
+} from "@mui/material";
+import ArticleRoundedIcon from "@mui/icons-material/ArticleRounded";
+import AccessTimeRoundedIcon from "@mui/icons-material/AccessTimeRounded";
+import ArrowForwardRoundedIcon from "@mui/icons-material/ArrowForwardRounded";
+import DownloadRoundedIcon from "@mui/icons-material/DownloadRounded";
 
 interface ReportCardProps {
   title: string;
@@ -13,11 +24,11 @@ interface ReportCardProps {
   className?: string;
 }
 
-const riskColors: Record<string, string> = {
-  LOW: "bg-emerald-500/15 text-emerald-400",
-  MEDIUM: "bg-amber-500/15 text-amber-400",
-  HIGH: "bg-orange-500/15 text-orange-400",
-  CRITICAL: "bg-rose-500/15 text-rose-400",
+const riskColors: Record<string, "success" | "warning" | "error" | "default"> = {
+  LOW: "success",
+  MEDIUM: "warning",
+  HIGH: "warning",
+  CRITICAL: "error",
 };
 
 export function ReportCard({
@@ -27,57 +38,125 @@ export function ReportCard({
   generatedAt,
   onView,
   onDownload,
-  className,
 }: ReportCardProps) {
   return (
-    <div className={cn(
-      "glass-card-hover p-4 transition-all overflow-hidden rounded-xl group",
-      className
-    )}>
-      <div className="flex gap-3">
-        <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-500/15 to-emerald-500/10 shrink-0">
-          <FileText className="w-5 h-5 text-cyan-400" />
-        </div>
-        <div className="flex-1 min-w-0 overflow-hidden">
-          <h4 className="font-semibold text-foreground truncate text-sm group-hover:text-cyan-400 transition-colors">
-            {title}
-          </h4>
-          <p className="text-sm text-muted-foreground mt-1.5 line-clamp-2 break-words">
-            {summary}
-          </p>
-          <div className="flex flex-wrap items-center gap-2 mt-3">
-            <span
-              className={cn(
-                "inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold shrink-0",
-                riskColors[riskLevel] || riskColors.LOW
-              )}
+    <Card
+      elevation={0}
+      sx={{
+        border: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+        transition: "all 200ms",
+        "&:hover": {
+          borderColor: "primary.main",
+          transform: "translateY(-2px)",
+          boxShadow: 4,
+        },
+      }}
+    >
+      <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
+        <Stack direction="row" gap={1.5}>
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              borderRadius: 2,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              color: "primary.main",
+              background: (t) =>
+                t.palette.mode === "dark"
+                  ? "linear-gradient(135deg, rgba(6,182,212,0.18) 0%, rgba(16,185,129,0.08) 100%)"
+                  : "linear-gradient(135deg, rgba(6,182,212,0.12) 0%, rgba(16,185,129,0.06) 100%)",
+            }}
+          >
+            <ArticleRoundedIcon fontSize="small" />
+          </Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography
+              variant="subtitle2"
+              sx={{ fontWeight: 700, color: "text.primary" }}
+              noWrap
             >
-              {riskLevel} Risk
-            </span>
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Clock className="w-3 h-3 shrink-0" />
-              <span className="truncate">{generatedAt}</span>
-            </div>
-          </div>
-        </div>
-      </div>
+              {title}
+            </Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                mt: 0.5,
+                color: "text.secondary",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {summary}
+            </Typography>
+            <Stack
+              direction="row"
+              alignItems="center"
+              gap={1.25}
+              flexWrap="wrap"
+              sx={{ mt: 1.5 }}
+            >
+              <Chip
+                label={`${riskLevel} Risk`}
+                size="small"
+                color={riskColors[riskLevel] ?? "default"}
+                sx={{ fontWeight: 700, letterSpacing: "0.04em" }}
+              />
+              <Stack direction="row" alignItems="center" gap={0.5}>
+                <AccessTimeRoundedIcon
+                  sx={{ fontSize: 14, color: "text.disabled" }}
+                />
+                <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                  {generatedAt}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Box>
+        </Stack>
 
-      <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/5">
-        <button
-          onClick={onView}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-colors shrink-0"
+        <Stack
+          direction="row"
+          gap={1}
+          sx={{
+            mt: 1.5,
+            pt: 1.5,
+            borderTop: 1,
+            borderColor: "divider",
+          }}
         >
-          View Report
-          <ArrowRight className="w-3 h-3" />
-        </button>
-        <button
-          onClick={onDownload}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-white/5 rounded-lg transition-colors shrink-0"
-        >
-          <Download className="w-3 h-3" />
-          Download
-        </button>
-      </div>
-    </div>
+          <Button
+            onClick={onView}
+            size="small"
+            endIcon={<ArrowForwardRoundedIcon sx={{ fontSize: 14 }} />}
+            sx={{
+              color: "primary.main",
+              textTransform: "none",
+              fontWeight: 700,
+              "&:hover": { bgcolor: "action.hover" },
+            }}
+          >
+            View Report
+          </Button>
+          <Button
+            onClick={onDownload}
+            size="small"
+            startIcon={<DownloadRoundedIcon sx={{ fontSize: 14 }} />}
+            sx={{
+              color: "text.secondary",
+              textTransform: "none",
+              fontWeight: 700,
+            }}
+          >
+            Download
+          </Button>
+        </Stack>
+      </CardContent>
+    </Card>
   );
 }

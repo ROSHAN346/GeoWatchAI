@@ -1,7 +1,14 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { Calendar, MapPin, Filter } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  Stack,
+  Box,
+  Typography,
+  Slider,
+} from "@mui/material";
+import CalendarMonthRoundedIcon from "@mui/icons-material/CalendarMonthRounded";
 
 interface TimelineSliderProps {
   startDate: string;
@@ -16,71 +23,80 @@ export function TimelineSlider({
   endDate,
   value,
   onChange,
-  className,
 }: TimelineSliderProps) {
   const start = new Date(startDate).getTime();
   const end = new Date(endDate).getTime();
-  const range = end - start;
 
-  const leftPercent = ((value[0] - start) / range) * 100;
-  const rightPercent = ((value[1] - start) / range) * 100;
+  const fmt = (ts: number) =>
+    new Date(ts).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 
   return (
-    <div className={cn("glass-card p-4", className)}>
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Calendar className="w-4 h-4" />
-          <span>Timeline</span>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-foreground font-medium">
-            {new Date(value[0]).toLocaleDateString("en-US", {
-              month: "short",
-              year: "numeric",
-            })}
-          </span>
-          <span className="text-muted-foreground">to</span>
-          <span className="text-foreground font-medium">
-            {new Date(value[1]).toLocaleDateString("en-US", {
-              month: "short",
-              year: "numeric",
-            })}
-          </span>
-        </div>
-      </div>
+    <Card
+      elevation={0}
+      sx={{
+        border: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+      }}
+    >
+      <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          sx={{ mb: 2 }}
+        >
+          <Stack direction="row" alignItems="center" gap={1}>
+            <CalendarMonthRoundedIcon
+              sx={{ color: "text.secondary", fontSize: 18 }}
+            />
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              Timeline
+            </Typography>
+          </Stack>
+          <Stack direction="row" alignItems="center" gap={0.75}>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: "text.primary" }}>
+              {fmt(value[0])}
+            </Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              to
+            </Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, color: "text.primary" }}>
+              {fmt(value[1])}
+            </Typography>
+          </Stack>
+        </Stack>
 
-      <div className="relative h-2 bg-muted rounded-full">
-        <div
-          className="absolute h-full bg-primary rounded-full"
-          style={{
-            left: `${leftPercent}%`,
-            width: `${rightPercent - leftPercent}%`,
-          }}
-        />
-        <input
-          type="range"
-          min={start}
-          max={end}
-          value={value[0]}
-          onChange={(e) => onChange([Number(e.target.value), value[1]])}
-          className="absolute w-full h-2 opacity-0 cursor-pointer"
-          style={{ zIndex: 2 }}
-        />
-        <input
-          type="range"
-          min={start}
-          max={end}
-          value={value[1]}
-          onChange={(e) => onChange([value[0], Number(e.target.value)])}
-          className="absolute w-full h-2 opacity-0 cursor-pointer"
-          style={{ zIndex: 3 }}
-        />
-      </div>
+        <Box sx={{ px: 1 }}>
+          <Slider
+            value={value}
+            min={start}
+            max={end}
+            onChange={(_, v) => onChange(v as [number, number])}
+            valueLabelDisplay="auto"
+            valueLabelFormat={(v) => new Date(v).toLocaleDateString()}
+            disableSwap
+            sx={{
+              color: "primary.main",
+              "& .MuiSlider-rail": { opacity: 0.18 },
+              "& .MuiSlider-thumb": {
+                "&:hover, &.Mui-focusVisible": {
+                  boxShadow: "0 0 0 8px rgba(6,182,212,0.16)",
+                },
+              },
+            }}
+          />
+        </Box>
 
-      <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-        <span>{startDate}</span>
-        <span>{endDate}</span>
-      </div>
-    </div>
+        <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            {startDate}
+          </Typography>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            {endDate}
+          </Typography>
+        </Stack>
+      </CardContent>
+    </Card>
   );
 }

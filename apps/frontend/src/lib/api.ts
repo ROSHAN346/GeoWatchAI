@@ -124,6 +124,17 @@ export const api = {
     metadata: (imageId: string) => fetchApi<any>(`/api/satellite/metadata/${imageId}`),
     download: (imageId: string) =>
       fetchApi<any>(`/api/satellite/download/${imageId}`, { method: "POST" }),
+    driveHealth: () => fetchApi<any>("/satellite/drive/health"),
+    driveReauthStart: () =>
+      fetchApi<{ url: string; instructions: string }>(
+        "/satellite/drive/reauth/start",
+        { method: "POST" }
+      ),
+    driveReauthComplete: (code: string) =>
+      fetchApi<any>("/satellite/drive/reauth/complete", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }),
   },
   processing: {
     indices: (data: { image_id: string; indices?: string[] }) =>
@@ -140,6 +151,12 @@ export const api = {
         method: "POST",
         body: JSON.stringify(data),
       }),
+    cached: (imageId: string) =>
+      fetchApi<{ image_id: string; cached: boolean }>(`/process/cached/${imageId}`),
+    state: (imageId: string) =>
+      fetchApi<ImageProcessState>(`/process/state/${imageId}`),
+    cachedIndex: (imageId: string, indexName: string) =>
+      fetchApi<any>(`/process/cached/${imageId}/${indexName}`),
     health: () => fetchApi<any>("/process/health"),
   },
   weather: {
@@ -165,4 +182,18 @@ export function clearToken() {
 
 export function isLoggedIn(): boolean {
   return !!getToken();
+}
+
+export interface ImageProcessState {
+  image_id: string;
+  exists_in_db: boolean;
+  downloaded: boolean;
+  computed: boolean;
+  computed_count: number;
+  tile_storage: string | null;
+  cleanup_status: "deleted" | null;
+  size_bytes: number | null;
+  freed_bytes: number | null;
+  last_computed_at: string | null;
+  last_cleanup_at: string | null;
 }

@@ -1,14 +1,18 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { LucideIcon } from "lucide-react";
+import { Box, Card, Stack, Typography, Chip } from "@mui/material";
+import {
+  TrendingUpRounded as TrendingUpRoundedIcon,
+  TrendingDownRounded as TrendingDownRoundedIcon,
+} from "@mui/icons-material";
 
 interface StatCardProps {
   title: string;
   value: string | number;
   change?: string;
   changeType?: "positive" | "negative" | "neutral";
-  icon: LucideIcon;
+  icon: React.ComponentType<any>;
+  accent?: "primary" | "secondary" | "warning" | "info" | "error";
   className?: string;
 }
 
@@ -18,37 +22,106 @@ export function StatCard({
   change,
   changeType = "neutral",
   icon: Icon,
-  className,
+  accent = "primary",
 }: StatCardProps) {
   return (
-    <div className={cn("stat-card gradient-border overflow-hidden animate-fade-in-up", className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground truncate font-medium">{title}</p>
-          <p className="text-2xl md:text-3xl font-bold text-foreground mt-1.5 tabular-nums">
+    <Card
+      elevation={0}
+      sx={{
+        position: "relative",
+        p: 1.5,
+        border: 1,
+        borderColor: "divider",
+        background: (t) =>
+          t.palette.mode === "dark"
+            ? "linear-gradient(135deg, rgba(6,182,212,0.05) 0%, rgba(16,185,129,0.03) 100%)"
+            : "linear-gradient(135deg, rgba(6,182,212,0.04) 0%, rgba(16,185,129,0.02) 100%)",
+        overflow: "hidden",
+        "&::before": {
+          content: '""',
+          position: "absolute",
+          inset: 0,
+          padding: "1px",
+          borderRadius: "12px",
+          background:
+            "linear-gradient(135deg, rgba(6,182,212,0.35) 0%, rgba(139,92,246,0.18) 50%, transparent 100%)",
+          WebkitMask:
+            "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+          WebkitMaskComposite: "xor",
+          maskComposite: "exclude",
+          pointerEvents: "none",
+        },
+      }}
+    >
+      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1.25}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 700,
+              fontSize: "0.66rem",
+              textTransform: "uppercase",
+              letterSpacing: "0.06em",
+            }}
+          >
+            {title}
+          </Typography>
+          <Typography
+            variant="h5"
+            sx={{
+              mt: 0.25,
+              fontWeight: 800,
+              color: "text.primary",
+              fontFeatureSettings: '"tnum"',
+              letterSpacing: "-0.02em",
+              lineHeight: 1.1,
+            }}
+          >
             {value}
-          </p>
+          </Typography>
           {change && (
-            <div className="flex items-center gap-1.5 mt-2">
-              <span
-                className={cn(
-                  "text-xs font-semibold px-1.5 py-0.5 rounded-md",
-                  changeType === "positive" && "bg-emerald-500/10 text-emerald-400",
-                  changeType === "negative" && "bg-rose-500/10 text-rose-400",
-                  changeType === "neutral" && "bg-white/5 text-muted-foreground"
-                )}
-              >
-                {changeType === "positive" && "↑"}
-                {changeType === "negative" && "↓"}
-                {change}
-              </span>
-            </div>
+            <Chip
+              size="small"
+              icon={
+                changeType === "positive" ? (
+                  <TrendingUpRoundedIcon sx={{ fontSize: 12 }} />
+                ) : changeType === "negative" ? (
+                  <TrendingDownRoundedIcon sx={{ fontSize: 12 }} />
+                ) : undefined
+              }
+              label={change}
+              color={
+                changeType === "positive"
+                  ? "success"
+                  : changeType === "negative"
+                  ? "error"
+                  : "default"
+              }
+              variant="outlined"
+              sx={{ mt: 0.65, fontWeight: 700, height: 19, fontSize: "0.62rem" }}
+            />
           )}
-        </div>
-        <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-500/15 to-emerald-500/10 shrink-0">
-          <Icon className="w-5 h-5 text-cyan-400" />
-        </div>
-      </div>
-    </div>
+        </Box>
+        <Box
+          sx={{
+            width: 36,
+            height: 36,
+            borderRadius: 1.75,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexShrink: 0,
+            "& svg": { fontSize: 20, color: (t) => `${t.palette[accent].main} !important` },
+            background: (t) => {
+              const c = t.palette[accent].main;
+              return `linear-gradient(135deg, ${c}1F 0%, ${c}0A 100%)`;
+            },
+          }}
+        >
+          <Icon />
+        </Box>
+      </Stack>
+    </Card>
   );
 }

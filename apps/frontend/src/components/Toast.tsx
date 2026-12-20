@@ -1,8 +1,18 @@
 "use client";
 
+import {
+  Snackbar,
+  Alert as MuiAlert,
+  Stack,
+  IconButton,
+  Typography,
+} from "@mui/material";
 import { createContext, useContext, useState, useCallback, ReactNode } from "react";
-import { cn } from "@/lib/utils";
-import { CheckCircle, XCircle, AlertTriangle, Info, X } from "lucide-react";
+import CheckCircleRoundedIcon from "@mui/icons-material/CheckCircleRounded";
+import ErrorRoundedIcon from "@mui/icons-material/ErrorRounded";
+import WarningAmberRoundedIcon from "@mui/icons-material/WarningAmberRounded";
+import InfoRoundedIcon from "@mui/icons-material/InfoRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 
 type ToastType = "success" | "error" | "warning" | "info";
 
@@ -18,18 +28,11 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
-const icons: Record<ToastType, typeof CheckCircle> = {
-  success: CheckCircle,
-  error: XCircle,
-  warning: AlertTriangle,
-  info: Info,
-};
-
-const colors: Record<ToastType, string> = {
-  success: "border-vegetation/50 bg-vegetation/10 text-vegetation",
-  error: "border-destructive/50 bg-destructive/10 text-destructive",
-  warning: "border-amber-500/50 bg-amber-500/10 text-amber-500",
-  info: "border-primary/50 bg-primary/10 text-primary",
+const severityMap = {
+  success: "success" as const,
+  error: "error" as const,
+  warning: "warning" as const,
+  info: "info" as const,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -38,9 +41,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((type: ToastType, message: string) => {
     const id = Math.random().toString(36).slice(2);
     setToasts((prev) => [...prev, { id, type, message }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
   }, []);
 
   const dismiss = (id: string) => {
@@ -50,32 +50,56 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm">
-        {toasts.map((t) => {
-          const Icon = icons[t.type];
-          return (
-            <div
+      <Snackbar
+        open={toasts.length > 0}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        sx={{ "& .MuiSnackbar-root": { p: 0 }, zIndex: (t) => t.zIndex.snackbar + 10 }}
+      >
+        <Stack gap={1.25} sx={{ maxWidth: 380 }}>
+          {toasts.map((t) => (
+            <MuiAlert
               key={t.id}
-              className={cn(
-                "flex items-start gap-3 px-4 py-3 rounded-lg border backdrop-blur-md animate-in slide-in-from-right-full duration-300 shadow-lg",
-                colors[t.type]
-              )}
+              severity={severityMap[t.type]}
+              variant="filled"
+              iconMapping={{
+                success: <CheckCircleRoundedIcon fontSize="small" />,
+                error: <ErrorRoundedIcon fontSize="small" />,
+                warning: <WarningAmberRoundedIcon fontSize="small" />,
+                info: <InfoRoundedIcon fontSize="small" />,
+              }}
+              onClose={() => dismiss(t.id)}
+              action={
+                <IconButton
+                  size="small"
+                  aria-label="Dismiss notification"
+                  onClick={() => dismiss(t.id)}
+                  sx={{ color: "inherit", opacity: 0.8 }}
+                >
+                  <CloseRoundedIcon fontSize="small" aria-hidden="true" />
+                </IconButton>
+              }
+              sx={{
+                borderRadius: 2,
+                boxShadow: 6,
+                fontWeight: 600,
+                backdropFilter: "blur(12px)",
+              }}
             >
-              <Icon className="w-5 h-5 mt-0.5 shrink-0" />
-              <p className="text-sm flex-1">{t.message}</p>
-              <button onClick={() => dismiss(t.id)} className="shrink-0 mt-0.5 opacity-60 hover:opacity-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                {t.message}
+              </Typography>
+            </MuiAlert>
+          ))}
+        </Stack>
+      </Snackbar>
     </ToastContext.Provider>
   );
 }
 
 export function useToast() {
   const context = useContext(ToastContext);
-  if (!context) throw new Error("useToast must be used within ToastProvider");
+  if (context === undefined) {
+    throw new Error("useToast must be used within ToastProvider");
+  }
   return context;
 }

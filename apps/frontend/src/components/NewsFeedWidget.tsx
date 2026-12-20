@@ -1,6 +1,15 @@
 "use client";
 
-import { Newspaper, ExternalLink } from "lucide-react";
+import {
+  Box,
+  Stack,
+  Typography,
+  Divider,
+  Chip,
+  IconButton,
+} from "@mui/material";
+import ArticleRoundedIcon from "@mui/icons-material/ArticleRounded";
+import LaunchRoundedIcon from "@mui/icons-material/LaunchRounded";
 import { FloatingWidget } from "./FloatingWidget";
 
 const mockNews = [
@@ -8,60 +17,129 @@ const mockNews = [
     title: "Amazon Deforestation Rate Drops 22% in Q2 2026",
     source: "reuters.com",
     time: "2h ago",
-    category: "vegetation",
+    category: "vegetation" as const,
   },
   {
     title: "New Satellite Constellation to Monitor Coastal Erosion",
     source: "spacenews.com",
     time: "5h ago",
-    category: "water",
+    category: "water" as const,
   },
   {
     title: "AI-Powered Land Use Mapping Achieves 97% Accuracy",
     source: "nature.com",
     time: "8h ago",
-    category: "urban",
+    category: "urban" as const,
   },
   {
     title: "Coral Reef Recovery Observed in Great Barrier Reef Sector",
     source: "bbc.com",
     time: "12h ago",
-    category: "water",
+    category: "water" as const,
   },
 ];
 
-const categoryColors: Record<string, string> = {
-  vegetation: "bg-emerald-500/15 text-emerald-400",
-  water: "bg-cyan-500/15 text-cyan-400",
-  urban: "bg-violet-500/15 text-violet-400",
+const categoryColor: Record<
+  "vegetation" | "water" | "urban",
+  "success" | "primary" | "info"
+> = {
+  vegetation: "success",
+  water: "primary",
+  urban: "info",
 };
 
 export function NewsFeedWidget() {
   return (
-    <FloatingWidget title="Environment News" icon={<Newspaper className="w-4 h-4" />} position="bl">
-      <div className="space-y-3">
+    <FloatingWidget
+      title="Environment News"
+      icon={<ArticleRoundedIcon sx={{ fontSize: 18 }} />}
+      position="bl"
+    >
+      <Stack divider={<Divider flexItem />} sx={{ gap: 0 }}>
         {mockNews.map((article, i) => (
-          <div
+          <Stack
             key={i}
-            className="flex items-start gap-3 py-2 border-b border-white/5 last:border-0 last:pb-0 group cursor-pointer"
+            direction="row"
+            alignItems="flex-start"
+            gap={1.5}
+            py={1.25}
+            sx={{
+              cursor: "pointer",
+              transition: "all 150ms",
+              "&:hover": {
+                "& .news-title": { color: "primary.main" },
+                "& .news-arrow": { opacity: 1 },
+              },
+            }}
           >
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium text-foreground group-hover:text-cyan-400 transition-colors line-clamp-2">
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography
+                className="news-title"
+                variant="body2"
+                sx={{
+                  fontWeight: 600,
+                  color: "text.primary",
+                  lineHeight: 1.3,
+                  transition: "color 150ms",
+                  display: "-webkit-box",
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: "vertical",
+                  overflow: "hidden",
+                }}
+              >
                 {article.title}
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-[10px] text-muted-foreground">{article.source}</span>
-                <span className="text-[10px] text-muted-foreground">·</span>
-                <span className="text-[10px] text-muted-foreground">{article.time}</span>
-                <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${categoryColors[article.category] || ""}`}>
-                  {article.category}
-                </span>
-              </div>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity mt-1 shrink-0" />
-          </div>
+              </Typography>
+              <Stack
+                direction="row"
+                alignItems="center"
+                gap={0.75}
+                flexWrap="wrap"
+                sx={{ mt: 0.75 }}
+              >
+                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  {article.source}
+                </Typography>
+                <Box
+                  sx={{
+                    width: 3,
+                    height: 3,
+                    borderRadius: "50%",
+                    bgcolor: "text.disabled",
+                  }}
+                />
+                <Typography variant="caption" sx={{ color: "text.disabled" }}>
+                  {article.time}
+                </Typography>
+                <Chip
+                  label={article.category}
+                  size="small"
+                  color={categoryColor[article.category]}
+                  variant="outlined"
+                  sx={{
+                    height: 18,
+                    fontSize: "0.65rem",
+                    textTransform: "capitalize",
+                    fontWeight: 700,
+                    ml: "auto",
+                  }}
+                />
+              </Stack>
+            </Box>
+            <IconButton
+              size="small"
+              className="news-arrow"
+              sx={{
+                opacity: 0,
+                transition: "opacity 150ms",
+                color: "primary.main",
+                mt: -0.5,
+              }}
+            >
+              <LaunchRoundedIcon sx={{ fontSize: 14 }} />
+            </IconButton>
+          </Stack>
         ))}
-      </div>
+      </Stack>
     </FloatingWidget>
   );
 }
